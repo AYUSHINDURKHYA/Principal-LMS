@@ -11,6 +11,7 @@ import {
 } from '../firebase/config';
 import { createSchoolRecord, getSchoolById } from '../services/firestoreService';
 import { getDemoSchoolId, seedDemoSchoolWorkspace } from '../services/demoSeedService';
+import { triggerSignupAutomation } from '../services/automationService';
 import type { AppUser, School, UserInvite } from '../types/models';
 
 export type AuthGateState =
@@ -168,7 +169,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         // 3. If not invited and not the bootstrap admin, create an unprivileged pending_approval profile ONCE
-        //    so server-side Cloud Functions (onDocumentCreated users/{uid}) execute automatically.
+        //    and trigger the secure Vercel Serverless signup automation workflow.
         if (!profile && emailLower !== BOOTSTRAP_ADMIN_EMAIL) {
           const pendingProfile: Omit<AppUser, 'createdAt' | 'updatedAt'> = {
             uid: fbUser.uid,
@@ -189,6 +190,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           });
           profile = pendingProfile;
         }
+      }
+
+      // Safely trigger Vercel /api/signup-automation (idempotent: executes once per UID; recovers interrupted signups)
+      if (profile && fbUser.emailVerified) {
+        void triggerSignupAutomation(fbUser);
       }
 
       if (!profile) {
@@ -353,6 +359,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, `users/${firebaseUser.uid}`);
       }
+
+      // Trigger idempotent signup automation for the bootstrap School Administrator profile too
+      void triggerSignupAutomation(firebaseUser);
 
       if (params.alsoSeedDemo) {
         await seedDemoSchoolWorkspace({

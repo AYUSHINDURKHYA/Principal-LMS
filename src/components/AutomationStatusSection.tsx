@@ -7,6 +7,7 @@ import {
   Mail,
   RefreshCw,
   RotateCw,
+  Send,
   Server,
   ShieldCheck,
   UserPlus,
@@ -15,6 +16,7 @@ import {
 import {
   checkSignupAutomationHealth,
   fetchSignupAutomations,
+  recoverPendingSignupsAction,
   retrySignupAutomationAction,
 } from '../services/automationService';
 import type {
@@ -22,7 +24,7 @@ import type {
   AutomationTaskStatus,
   SignupAutomationRecord,
 } from '../types/models';
-import { formatTimestamp } from '../utils/formatters';
+import { formatTimestampIST } from '../utils/formatters';
 
 interface AutomationStatusSectionProps {
   schoolId: string;
@@ -39,6 +41,21 @@ const statusMeta: Record<
     label: 'Completed',
     badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     Icon: CheckCircle2,
+  },
+  delivered: {
+    label: 'Delivered',
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    Icon: CheckCircle2,
+  },
+  accepted: {
+    label: 'Accepted',
+    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+    Icon: Send,
+  },
+  bounced: {
+    label: 'Bounced',
+    badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
+    Icon: XCircle,
   },
   failed: {
     label: 'Failed',
@@ -57,6 +74,18 @@ const statusMeta: Record<
   },
 };
 
+function isEmailSucceeded(status?: AutomationTaskStatus): boolean {
+  return status === 'completed' || status === 'accepted' || status === 'delivered';
+}
+
+function isEmailLockedAgainstRetry(status?: AutomationTaskStatus): boolean {
+  return isEmailSucceeded(status) || status === 'bounced';
+}
+
+function isEmailProblem(status?: AutomationTaskStatus): boolean {
+  return status === 'failed' || status === 'bounced';
+}
+
 export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = ({
   schoolId,
   isDemoMode,
@@ -66,6 +95,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
   const [records, setRecords] = useState<SignupAutomationRecord[]>([]);
   const [health, setHealth] = useState<AutomationHealthStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [recovering, setRecovering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryingKey, setRetryingKey] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'failed'>('all');
@@ -99,24 +129,29 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
     const totalSignups = records.length;
     const sheetsCompleted = records.filter((r) => r.googleSheets?.status === 'completed').length;
     const sheetsFailed = records.filter((r) => r.googleSheets?.status === 'failed').length;
-    const emailCompleted = records.filter((r) => r.welcomeEmail?.status === 'completed').length;
+    const emailSucceeded = records.filter((r) => isEmailSucceeded(r.welcomeEmail?.status)).length;
+    const emailDelivered = records.filter((r) => r.welcomeEmail?.status === 'delivered').length;
+    const emailBounced = records.filter((r) => r.welcomeEmail?.status === 'bounced').length;
     const emailFailed = records.filter((r) => r.welcomeEmail?.status === 'failed').length;
     const failedRecordsCount = records.filter(
       (r) =>
         r.overallStatus === 'failed' ||
         r.overallStatus === 'partial_failure' ||
         r.googleSheets?.status === 'failed' ||
-        r.welcomeEmail?.status === 'failed'
+        isEmailProblem(r.welcomeEmail?.status)
     ).length;
 
     const latestRecord = records[0];
-    const latestExecution = latestRecord?.lastExecutionAt || latestRecord?.updatedAt || latestRecord?.createdAt;
+    const latestExecution =
+      latestRecord?.lastExecutionAt || latestRecord?.updatedAt || latestRecord?.createdAt;
 
     return {
       totalSignups,
       sheetsCompleted,
       sheetsFailed,
-      emailCompleted,
+      emailSucceeded,
+      emailDelivered,
+      emailBounced,
       emailFailed,
       failedRecordsCount,
       latestExecution,
@@ -133,7 +168,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
           r.overallStatus === 'failed' ||
           r.overallStatus === 'partial_failure' ||
           r.googleSheets?.status === 'failed' ||
-          r.welcomeEmail?.status === 'failed'
+          isEmailProblem(r.welcomeEmail?.status)
       );
     }
     return records;
@@ -159,7 +194,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
       onNotify(
         err instanceof Error
           ? err.message
-          : 'Unable to invoke retrySignupAutomation Cloud Function. Verify Cloud Functions deployment.',
+          : 'Unable to reach /api/automation-retry. Verify Vercel deployment and environment variables.',
         'error'
       );
     } finally {
@@ -167,36 +202,78 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
     }
   };
 
+  const handleRecoverPending = async () => {
+    setRecovering(true);
+    try {
+      const res = await recoverPendingSignupsAction();
+      onNotify(
+        `Recovery scan done: ${res.processedCount} processed (${res.completedCount} completed, ${res.failedCount} failed, ${res.skippedCount} skipped out of ${res.scannedAutomations} logged rows).`,
+        res.failedCount > 0 ? 'info' : 'success'
+      );
+      await loadStatus();
+    } catch (err) {
+      onNotify(
+        err instanceof Error
+          ? err.message
+          : 'Unable to reach /api/recover-signups. Verify Vercel deployment and Apps Script environment variables.',
+        'error'
+      );
+    } finally {
+      setRecovering(false);
+    }
+  };
+
   if (isDemoMode) {
     return (
       <section className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-xs text-amber-900">
         Signup Automation Status tracks real Google Sign-In registrations in your{' '}
-        <strong>Operational School</strong>. Switch to your Live Operational School from the sidebar to monitor server-side Google Sheets sync and Resend welcome emails.
+        <strong>Operational School</strong>. Switch to your Live Operational School from the sidebar to monitor zero-key Google Sheets sync and Resend welcome emails.
       </section>
     );
   }
 
+  const allCoreReady = Boolean(
+    health &&
+      health.deployed &&
+      health.appsScriptConfigured &&
+      health.appsScriptSecretConfigured &&
+      health.googleSheetAccessStatus === 'verified' &&
+      health.resendApiKeyConfigured &&
+      health.resendFromEmailConfigured
+  );
+
   return (
     <div className="space-y-5">
-      {/* Header & Refresh */}
+      {/* Header & Actions */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
-            Automated Signup Workflow Status
+            Automated Signup Workflow Status (Zero-Key Apps Script + Resend)
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Tracks server-side 2nd-gen Firebase Cloud Functions triggered once per new user profile (<code className="font-mono text-slate-700">users/&#123;uid&#125;</code>): Google Sheets sync &amp; Resend welcome email.
+            Runs on <strong>Firebase Spark Plan</strong> with zero service-account keys and zero Cloud Functions. Server routes at <code className="font-mono text-slate-700">/api/*</code> verify Firebase ID tokens, log UID-deduplicated rows via a bound <strong>Google Apps Script Web App</strong>, and send welcome emails through <strong>Resend</strong>. Timestamps shown in <strong>Asia/Kolkata (IST)</strong>.
           </p>
         </div>
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => void loadStatus()}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-60 rounded-lg"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh Status
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={recovering || loading || !health?.deployed}
+            onClick={() => void handleRecoverPending()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 disabled:opacity-50 rounded-lg"
+          >
+            <RotateCw className={`w-3.5 h-3.5 ${recovering ? 'animate-spin' : ''}`} />
+            Recover Pending
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void loadStatus()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-60 rounded-lg"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh Status
+          </button>
+        </div>
       </div>
 
       {/* Summary KPI Cards */}
@@ -208,7 +285,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
           <div className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
             {metrics.totalSignups}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Unique Firebase UIDs recorded</div>
+          <div className="mt-1 text-[11px] text-slate-500">Unique Firebase UIDs logged</div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4">
@@ -222,7 +299,9 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
           <div className="mt-1 text-[11px] text-slate-500">
             {metrics.sheetsFailed > 0
               ? `${metrics.sheetsFailed} failed sync(s)`
-              : 'All recorded rows synced'}
+              : metrics.totalSignups === 0
+              ? 'No signup rows yet'
+              : 'All logged rows synced'}
           </div>
         </div>
 
@@ -232,18 +311,20 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
             <Mail className="w-3.5 h-3.5 text-teal-700" />
           </div>
           <div className="mt-1.5 text-2xl font-bold tabular-nums text-emerald-700">
-            {metrics.emailCompleted}/{metrics.totalSignups}
+            {metrics.emailSucceeded}/{metrics.totalSignups}
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            {metrics.emailFailed > 0
-              ? `${metrics.emailFailed} failed delivery(s)`
-              : 'Delivered via Resend API'}
+            {metrics.emailFailed > 0 || metrics.emailBounced > 0
+              ? `${metrics.emailFailed} failed · ${metrics.emailBounced} bounced`
+              : metrics.totalSignups === 0
+              ? 'No emails sent yet'
+              : `${metrics.emailDelivered} confirmed delivered`}
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
-            Failed Automations
+            Failed / Bounced
           </div>
           <div
             className={`mt-1.5 text-2xl font-bold tabular-nums ${
@@ -253,54 +334,79 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
             {metrics.failedRecordsCount}
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            {metrics.failedRecordsCount > 0 ? 'Eligible for safe retry' : 'No failed operations'}
+            {metrics.failedRecordsCount > 0 ? 'Review below (failed eligible for retry)' : 'No failed operations'}
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
-            Latest Execution
+            Latest Execution (IST)
           </div>
           <div className="mt-2 text-xs font-mono font-semibold text-slate-900">
-            {metrics.latestExecution ? formatTimestamp(metrics.latestExecution) : 'No runs yet'}
+            {metrics.latestExecution ? formatTimestampIST(metrics.latestExecution) : 'No runs yet'}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Server-side trigger timestamp</div>
+          <div className="mt-1 text-[11px] text-slate-500">Stored UTC · shown Asia/Kolkata</div>
         </div>
       </div>
 
-      {/* Live Cloud Functions & Provider Configuration Status */}
+      {/* Live Vercel API & Integration Configuration Status */}
       {health && (
         <section
-          className={`rounded-xl border p-4 text-xs space-y-2.5 ${
-            health.deployed && health.missingRequirements.length === 0
+          className={`rounded-xl border p-4 text-xs space-y-3 ${
+            allCoreReady
               ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
               : 'bg-amber-50 border-amber-200 text-amber-950'
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-semibold text-sm">
-              {health.deployed && health.missingRequirements.length === 0 ? (
+              {allCoreReady ? (
                 <ShieldCheck className="w-4 h-4 text-emerald-700" />
               ) : (
                 <Server className="w-4 h-4 text-amber-700" />
               )}
               <span>
-                {health.deployed && health.missingRequirements.length === 0
-                  ? 'Server Automation Backend Ready (Cloud Functions 2nd Gen)'
+                {allCoreReady
+                  ? 'Zero-Key Signup Automation Ready (Spark + Apps Script + Resend)'
                   : health.deployed
-                  ? 'Cloud Functions Deployed — Additional Server Configuration Required'
-                  : 'Cloud Functions Deployment & Server Setup Required'}
+                  ? 'Vercel API Reachable — Apps Script / Resend Setup Required'
+                  : 'Deploy to Vercel to Activate Zero-Key Serverless Routes (/api/*)'}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
               <span
                 className={`px-2 py-0.5 rounded border ${
-                  health.googleSheetConfigured
+                  health.appsScriptConfigured
                     ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
                     : 'bg-white border-amber-300 text-amber-900'
                 }`}
               >
-                Google Sheet: {health.googleSheetConfigured ? `Configured (${health.googleSheetTabName})` : 'Not Configured'}
+                Apps Script URL: {health.appsScriptConfigured ? 'Configured' : 'Missing'}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded border ${
+                  health.appsScriptSecretConfigured
+                    ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
+                    : 'bg-white border-amber-300 text-amber-900'
+                }`}
+              >
+                Webhook Secret: {health.appsScriptSecretConfigured ? 'Configured' : 'Missing'}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded border ${
+                  health.googleSheetAccessStatus === 'verified'
+                    ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
+                    : 'bg-white border-amber-300 text-amber-900'
+                }`}
+              >
+                Google Sheet:{' '}
+                {health.googleSheetAccessStatus === 'verified'
+                  ? `Connected (${health.googleSheetTabName})`
+                  : health.googleSheetAccessStatus === 'permission_denied'
+                  ? 'Secret Rejected (401)'
+                  : health.googleSheetAccessStatus === 'error'
+                  ? 'Check Failed'
+                  : `Pending Setup (${health.googleSheetTabName})`}
               </span>
               <span
                 className={`px-2 py-0.5 rounded border ${
@@ -314,14 +420,43 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                   ? 'Configured'
                   : 'Missing Config'}
               </span>
+              <span
+                className={`px-2 py-0.5 rounded border ${
+                  health.cronSecretConfigured
+                    ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
+                    : 'bg-white border-slate-300 text-slate-700'
+                }`}
+              >
+                Cron Recovery: {health.cronSecretConfigured ? 'Configured' : 'Optional'}
+              </span>
             </div>
           </div>
 
-          {health.serviceAccountEmail && (
-            <div className="text-[11px]">
-              Runtime Service Account (share Google Sheet as <strong>Editor</strong>):{' '}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px]">
+            <div>
+              <strong>Target Sheet ID:</strong>{' '}
               <code className="font-mono bg-white/80 px-1.5 py-0.5 rounded border border-slate-200 text-slate-900">
-                {health.serviceAccountEmail}
+                {health.googleSheetId}
+              </code>{' '}
+              (tab: <code className="font-mono">{health.googleSheetTabName}</code>)
+            </div>
+            <div>
+              <strong>Timezone:</strong>{' '}
+              <code className="font-mono">{health.displayTimezone}</code> (stored UTC · shown IST)
+            </div>
+          </div>
+
+          {health.googleSheetAccessMessage && (
+            <div className="text-[11px]">
+              <strong>Apps Script / Sheet Check:</strong> {health.googleSheetAccessMessage}
+            </div>
+          )}
+
+          {health.resendWebhookUrl && (
+            <div className="text-[11px]">
+              Optional Resend Delivery/Bounce Webhook URL ({health.resendWebhookSecretConfigured ? 'secret configured' : 'set RESEND_WEBHOOK_SECRET in Vercel'}):{' '}
+              <code className="font-mono bg-white/80 px-1.5 py-0.5 rounded border border-slate-200 text-slate-900">
+                {health.resendWebhookUrl}
               </code>
             </div>
           )}
@@ -333,6 +468,26 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
               ))}
             </ul>
           )}
+
+          {!allCoreReady && (
+            <div className="bg-slate-900 text-slate-100 rounded-lg p-3 font-mono text-[11px] overflow-x-auto leading-relaxed">
+              <div className="text-slate-400"># Vercel Project Settings -&gt; Environment Variables (Zero GCP service-account key needed!)</div>
+              <div>GOOGLE_APPS_SCRIPT_WEB_APP_URL=https://script.google.com/macros/s/&lt;DEPLOYMENT_ID&gt;/exec</div>
+              <div>SHEETS_WEBHOOK_SECRET=&lt;same-random-secret-as-Apps-Script-Properties&gt;</div>
+              <div>GOOGLE_SHEET_ID=1_sU5P4rT4AyezNoK9SrZOh5T0jywUkRs4BrSs_5bVLc</div>
+              <div>GOOGLE_SHEET_TAB_NAME=Signups</div>
+              <div>RESEND_API_KEY=&lt;your-resend-api-key&gt;</div>
+              <div>RESEND_FROM_EMAIL=Principal LMS &lt;welcome@yourdomain.com&gt;</div>
+              <div>APP_BASE_URL=https://your-project.vercel.app</div>
+              <div>CRON_SECRET=&lt;random-long-secret&gt;</div>
+              <div className="text-slate-400 mt-1"># Optional webhook signing secret for Delivered / Bounced updates:</div>
+              <div>RESEND_WEBHOOK_SECRET=&lt;whsec_...&gt;</div>
+            </div>
+          )}
+
+          <p className="text-[11px] opacity-85">
+            Recovery note: Scheduled cron recovery (<code className="font-mono">/api/recover-signups</code>) retries pending or failed welcome emails already logged in your <strong>Signups</strong> sheet. If a brand-new user closes their tab before the initial signup request leaves the browser, it is automatically retried on their next sign-in.
+          </p>
         </section>
       )}
 
@@ -354,7 +509,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
               Signup Automation Execution Log ({filteredRecords.length})
             </h3>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              One persistent record per Firebase User ID. Completed actions are locked against duplicate execution.
+              One UID-deduplicated row per Firebase User ID in the <strong>Signups</strong> tab. Completed, accepted, delivered, and bounced emails are locked against duplicate resend.
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs">
@@ -366,20 +521,20 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
             >
               <option value="all">All Signups ({records.length})</option>
               <option value="completed">Both Succeeded</option>
-              <option value="failed">With Failures ({metrics.failedRecordsCount})</option>
+              <option value="failed">With Failures / Bounces ({metrics.failedRecordsCount})</option>
             </select>
           </div>
         </div>
 
         {loading ? (
           <div className="p-10 text-center text-xs text-slate-500">
-            Loading signup automation records from Firestore...
+            Loading signup automation records from Google Sheets ledger...
           </div>
         ) : filteredRecords.length === 0 ? (
           <div className="p-10 text-center text-xs text-slate-500 space-y-1">
             <div className="font-medium text-slate-700">No signup automation records found yet.</div>
             <p>
-              When a brand-new user signs up with Google, the deployed 2nd-gen Cloud Function automatically creates a persistent status record here keyed by their Firebase UID.
+              Once your Apps Script Web App URL and Vercel variables are configured, every new Google Sign-In logs one UID-deduplicated row to the <code className="font-mono">Signups</code> tab and displays its live email status here.
             </p>
           </div>
         ) : (
@@ -388,7 +543,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
                   <th className="py-3 px-4">Registered User</th>
-                  <th className="py-3 px-4">Account &amp; Timestamp</th>
+                  <th className="py-3 px-4">Account &amp; Time (IST)</th>
                   <th className="py-3 px-4">Automation 1: Google Sheets</th>
                   <th className="py-3 px-4">Automation 2: Welcome Email</th>
                   <th className="py-3 px-4 text-right">Actions</th>
@@ -402,9 +557,13 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                   const emailMeta = statusMeta[emailStep.status] || statusMeta.pending;
                   const SheetsIcon = sheetsMeta.Icon;
                   const EmailIcon = emailMeta.Icon;
-                  const hasIncomplete =
-                    sheetsStep.status !== 'completed' || emailStep.status !== 'completed';
+                  const canRetrySheets = sheetsStep.status !== 'completed';
+                  const canRetryEmail = !isEmailLockedAgainstRetry(emailStep.status);
+                  const hasIncomplete = canRetrySheets || canRetryEmail;
                   const isPendingUser = rec.accountStatus.toLowerCase().includes('pending');
+                  const displayTimeIST = rec.createdAt
+                    ? formatTimestampIST(rec.createdAt)
+                    : `${rec.registrationDate} ${rec.registrationTime}`;
 
                   return (
                     <tr key={rec.uid} className="align-top hover:bg-slate-50/70">
@@ -421,8 +580,8 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                         <div className="text-[11px] text-slate-500">
                           {rec.schoolName || 'Not Assigned Yet'} · {rec.registrationMethod}
                         </div>
-                        <div className="mt-1 font-mono text-[11px] text-slate-500">
-                          {rec.registrationDate} {rec.registrationTime}
+                        <div className="mt-1 font-mono text-[11px] text-slate-600">
+                          {displayTimeIST}
                         </div>
                       </td>
 
@@ -490,7 +649,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                       <td className="py-3.5 px-4 text-right whitespace-nowrap space-y-1.5">
                         {hasIncomplete && (
                           <div className="flex flex-col items-end gap-1">
-                            {sheetsStep.status !== 'completed' && (
+                            {canRetrySheets && (
                               <button
                                 type="button"
                                 disabled={retryingKey !== null}
@@ -505,7 +664,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                                 Retry Sheets
                               </button>
                             )}
-                            {emailStep.status !== 'completed' && (
+                            {canRetryEmail && (
                               <button
                                 type="button"
                                 disabled={retryingKey !== null}
@@ -522,6 +681,11 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                             )}
                           </div>
                         )}
+                        {emailStep.status === 'bounced' && (
+                          <div className="text-[11px] text-rose-700 font-medium">
+                            Verify address (locked)
+                          </div>
+                        )}
                         {isPendingUser && onInviteEmail && (
                           <div>
                             <button
@@ -534,7 +698,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                             </button>
                           </div>
                         )}
-                        {!hasIncomplete && !isPendingUser && (
+                        {!hasIncomplete && !isPendingUser && emailStep.status !== 'bounced' && (
                           <span className="text-[11px] text-emerald-700 font-medium">
                             All synced
                           </span>

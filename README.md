@@ -124,49 +124,59 @@ npm run build
 
 ## Deploying to Vercel via GitHub
 
-1. Push this repository to GitHub (`.gitignore` already excludes `.env*`, `functions/lib/`, and private key files; `vercel.json` configures SPA routing rewrites to `/index.html`).
+1. Push this repository to GitHub (`.gitignore` excludes `.env*` and private key files; `vercel.json` serves `/api/*` serverless routes, routes all other paths to `/index.html`, and schedules daily recovery at `/api/recover-signups`).
 2. Import the GitHub repository in [Vercel](https://vercel.com/).
 3. Set the Framework Preset to **Vite** (`npm run build`, output directory `dist`).
-4. Add all `VITE_FIREBASE_*` (including `VITE_FIREBASE_FUNCTIONS_REGION`) and `VITE_BOOTSTRAP_ADMIN_EMAIL` variables in **Vercel Project Settings → Environment Variables**.
+4. Add the frontend `VITE_*` variables and **server-only** automation variables (see `.env.example`) in **Vercel Project Settings → Environment Variables**.
 5. Deploy, then add your Vercel domain (`*.vercel.app` or custom domain) to **Firebase Console → Authentication → Settings → Authorized domains**.
 
 ---
 
-## Automated Signup Workflow (Firebase Cloud Functions 2nd Gen)
+## Automated Signup Workflow (Zero-Key Apps Script + Firestore REST + Resend)
 
-Whenever a **new user** signs up for the first time with Google Sign-In, the app creates their Firestore profile at `users/{uid}` exactly once. This triggers the 2nd-gen Cloud Function `onUserProfileCreated` (`functions/src/index.ts`), which runs two independent, idempotent server-side automations tracked in `signupAutomations/{uid}`:
+No Firebase Blaze upgrade, Cloud Functions, or Google Cloud service-account keys are required. Whenever a **new user** signs in with Google for the first time, the app creates their Firestore profile at `users/{uid}` and calls **`POST /api/signup-automation`** (`keepalive: true`) with their verified Firebase ID token.
 
-1. **Google Sheets Registration Sync** (`functions/src/sheetsService.ts`):
-   - Uses Google Sheets API v4 with the Cloud Function's Google Cloud service account identity (no keys stored in frontend or GitHub).
-   - Auto-creates the worksheet tab and row-1 headers (`Firebase User ID`, `Full Name`, `Email Address`, `Registration Method`, `School Name`, `Registration Date`, `Registration Time`, `Account Status`) if missing.
-   - Deduplicates by Firebase UID before appending and sanitizes spreadsheet formulas.
-2. **Automated Welcome Email** (`functions/src/emailService.ts`):
-   - Sends a formatted institutional welcome email via the **Resend API** (`Subject: Welcome to Principal’s School Management System!`) with provider-level `Idempotency-Key: signup-welcome-<uid>`.
-3. **Administrator Monitoring & Safe Retries**:
-   - Authorized School Administrators can view live status, separate Google Sheets and Welcome Email outcomes, error details, server configuration health (`getSignupAutomationHealth`), and safely retry only incomplete/failed steps (`retrySignupAutomation`) under **School Settings → Automation Status**.
+### API Routes (`/api/*`)
 
-### Server-Side Setup & Deployment Steps
+| Route | Auth | Purpose |
+| --- | --- | --- |
+| `POST /api/signup-automation` | Verified Firebase ID token (caller's own UID only) | Reads `users/{uid}` via Firestore REST using the caller's own token, logs one UID-deduplicated row via Google Apps Script, and sends one Resend welcome email (idempotent on repeat logins). |
+| `GET /api/automation-health` | Active `school_admin` ID token | Returns non-secret readiness flags and a read-only Apps Script health check against the `Signups` tab. |
+| `GET /api/automation-records` | Active `school_admin` ID token (tenant-isolated) | Loads signup automation execution logs from the `Signups` tab ledger scoped to the admin's school and `unassigned` signups. |
+| `POST /api/automation-retry` | Active `school_admin` ID token (tenant-isolated) | Safely retries incomplete/failed steps for a given UID without duplicating synced rows or locked emails. |
+| `GET/POST /api/recover-signups` | `Bearer <CRON_SECRET>` OR active `school_admin` | Recovers pending, stale-processing, or failed welcome emails logged in the `Signups` tab ledger. Scheduled daily in `vercel.json` (`0 2 * * *`). |
+| `POST /api/resend-webhook` | Svix HMAC-SHA256 (`RESEND_WEBHOOK_SECRET`) | Updates email status in the `Signups` tab from `accepted` → `delivered`, `bounced`, or `failed`. |
 
-1. **Ensure Firebase Project Is on Blaze Plan** (required for 2nd-gen Cloud Functions & outbound API calls) and enable the **Google Sheets API** in Google Cloud Console for project `civic-scope-wg33w`.
-2. **Create a Google Spreadsheet** and copy its Spreadsheet ID from the URL (`https://docs.google.com/spreadsheets/d/<GOOGLE_SHEET_ID>/edit`).
-3. **Share the Spreadsheet as Editor** with your Cloud Functions runtime service account email (typically `<project-number>-compute@developer.gserviceaccount.com` — also displayed automatically inside **School Settings → Automation Status** once functions are deployed).
-4. **Configure Resend**:
-   - Create an API key and verify your sender domain in [Resend](https://resend.com/).
-   - Store the Resend API key in Firebase Secret Manager (never commit it to Git):
-     ```bash
-     firebase functions:secrets:set RESEND_API_KEY
-     ```
-5. **Configure `functions/.env`**:
-   ```bash
-   cp functions/.env.example functions/.env
-   ```
-   Fill in `GOOGLE_SHEET_ID`, `GOOGLE_SHEET_TAB_NAME` (default `Signups`), `RESEND_FROM_EMAIL`, `FIRESTORE_DATABASE_ID`, `FUNCTIONS_REGION`, and `APP_BASE_URL`.
-6. **Deploy Cloud Functions & Firestore Rules**:
-   ```bash
-   npm --prefix functions install
-   npm --prefix functions run build
-   firebase deploy --only firestore:rules,functions
-   ```
-7. **End-to-End Verification**:
-   - Sign in with a brand-new Google account -> verify 1 profile in `users/{uid}`, 1 row appended to Google Sheets, 1 welcome email delivered via Resend, and both statuses shown as `Completed` in **School Settings → Automation Status**.
-   - Sign out and sign back in with the same account -> verify zero duplicate sheet rows and zero duplicate welcome emails.
+### Zero-Key Setup Steps (Google Sheets Apps Script + Resend + Vercel)
+
+1. Open Google Sheet `1_sU5P4rT4AyezNoK9SrZOh5T0jywUkRs4BrSs_5bVLc` (ensure tab `Signups` exists) → **Extensions → Apps Script**.
+2. Replace `Code.gs` with the contents of **`google-apps-script/SignupAutomation.gs`** and save.
+3. In Apps Script **Project Settings → Script Properties**, add:
+   - `SHEETS_WEBHOOK_SECRET` = a long random secret (generate with `openssl rand -hex 32`)
+   - *(Optional)* `SHEET_TAB_NAME` = `Signups`
+4. Click **Deploy → New deployment → Web app**:
+   - **Execute as:** `Me`
+   - **Who has access:** `Anyone`
+   - Copy the deployed `https://script.google.com/macros/s/.../exec` URL.
+5. Configure **Resend**: verify your sender domain in [Resend](https://resend.com/) and create an API key.
+6. Add these **server-only** environment variables in **Vercel Project Settings → Environment Variables** (never prefix secrets with `VITE_`):
+   - `GOOGLE_APPS_SCRIPT_WEB_APP_URL=https://script.google.com/macros/s/<DEPLOYMENT_ID>/exec`
+   - `SHEETS_WEBHOOK_SECRET=<same-secret-as-Apps-Script-Script-Properties>`
+   - `GOOGLE_SHEET_ID=1_sU5P4rT4AyezNoK9SrZOh5T0jywUkRs4BrSs_5bVLc`
+   - `GOOGLE_SHEET_TAB_NAME=Signups`
+   - `FIREBASE_PROJECT_ID=civic-scope-wg33w`
+   - `FIRESTORE_DATABASE_ID=ai-studio-47050fff-f502-4a08-8482-4c98e9e3d5c2`
+   - `BOOTSTRAP_ADMIN_EMAIL=ayush.indurkhya@gmail.com`
+   - `DISPLAY_TIMEZONE=Asia/Kolkata`
+   - `RESEND_API_KEY=<your-resend-key>`
+   - `RESEND_FROM_EMAIL=Principal LMS <welcome@yourdomain.com>`
+   - `APP_BASE_URL=https://<your-app>.vercel.app`
+   - `CRON_SECRET=<random-32+-char-secret>`
+   - *(Optional)* `RESEND_WEBHOOK_SECRET=<whsec_...>` (register `https://<your-app>.vercel.app/api/resend-webhook` in Resend Webhooks)
+7. **End-to-End Acceptance Test** (after deploying to Vercel):
+   - Open **School Settings → Automation Status** and verify: Apps Script URL `Configured`, Webhook Secret `Configured`, Google Sheet `Connected (Signups)`, Resend API `Configured`.
+   - Sign in with a **brand-new Google account** → confirm 1 doc in `users/{uid}`, 1 row appended in `Signups` (with `Asia/Kolkata` IST timestamp and status columns `I–T`), and 1 welcome email received.
+   - Sign out and sign back in with the same account → confirm zero duplicate rows and zero duplicate emails.
+   - Click **Recover Pending** to confirm completed/accepted/delivered/bounced emails are skipped safely.
+
+> **Limitation:** Without a GCP service-account key, scheduled cron recovery cannot scan Firestore `users/` directly. If a new user closes their browser *before* the very first `POST /api/signup-automation` request leaves the tab, it recovers automatically on their next sign-in. Once logged in the `Signups` tab, cron recovery handles any later email retries automatically.

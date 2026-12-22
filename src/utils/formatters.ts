@@ -55,6 +55,34 @@ export function formatTimestamp(ts?: { toDate?: () => Date } | null): string {
   });
 }
 
+export function formatTimestampIST(
+  ts?: { toDate?: () => Date } | string | Date | number | null
+): string {
+  if (!ts) return '—';
+  let date: Date;
+  if (typeof ts === 'string' || typeof ts === 'number') {
+    date = new Date(ts);
+  } else if (ts instanceof Date) {
+    date = ts;
+  } else if (typeof ts.toDate === 'function') {
+    date = ts.toDate();
+  } else {
+    return '—';
+  }
+  if (Number.isNaN(date.getTime())) return '—';
+  const formatted = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  }).format(date);
+  return `${formatted.toUpperCase()} IST`;
+}
+
 export function roleLabel(role: UserRole): string {
   switch (role) {
     case 'school_admin':

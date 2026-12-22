@@ -1,7 +1,6 @@
 import { initializeApp, type FirebaseOptions } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import { getFunctions } from 'firebase/functions';
 import appletConfig from '../../firebase-applet-config.json';
 
 export enum OperationType {
@@ -58,9 +57,6 @@ export const FIRESTORE_DATABASE_ID = useEnvConfig
 
 const databaseId = FIRESTORE_DATABASE_ID === '(default)' ? undefined : FIRESTORE_DATABASE_ID;
 
-export const FUNCTIONS_REGION =
-  (import.meta.env.VITE_FIREBASE_FUNCTIONS_REGION as string | undefined) || 'us-central1';
-
 export const BOOTSTRAP_ADMIN_EMAIL = (
   (import.meta.env.VITE_BOOTSTRAP_ADMIN_EMAIL as string | undefined) ||
   'ayush.indurkhya@gmail.com'
@@ -69,7 +65,6 @@ export const BOOTSTRAP_ADMIN_EMAIL = (
 export const app = initializeApp(firebaseConfig);
 export const db = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
 export const auth = getAuth(app);
-export const functions = getFunctions(app, FUNCTIONS_REGION);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 

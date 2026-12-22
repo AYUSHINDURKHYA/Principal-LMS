@@ -407,17 +407,27 @@ export interface PriorityAlert {
   department?: string;
 }
 
-export type AutomationTaskStatus = 'pending' | 'processing' | 'completed' | 'failed';
+export type AutomationTaskStatus =
+  | 'pending'
+  | 'processing'
+  | 'completed'
+  | 'accepted'
+  | 'delivered'
+  | 'bounced'
+  | 'failed';
 export type AutomationOverallStatus = 'processing' | 'completed' | 'partial_failure' | 'failed';
+
+export type TimestampLike = Timestamp | string | null;
 
 export interface AutomationStepRecord {
   status: AutomationTaskStatus;
   attempts: number;
-  completedAt?: Timestamp | null;
-  lastAttemptAt?: Timestamp | null;
+  completedAt?: TimestampLike;
+  lastAttemptAt?: TimestampLike;
   errorMessage?: string | null;
   externalId?: string | null;
   details?: string | null;
+  lastWebhookEvent?: string | null;
 }
 
 export interface SignupAutomationRecord {
@@ -430,23 +440,41 @@ export interface SignupAutomationRecord {
   accountStatus: string;
   registrationDate: string;
   registrationTime: string;
+  registrationUtcIso?: string | null;
   overallStatus: AutomationOverallStatus;
   googleSheets: AutomationStepRecord;
   welcomeEmail: AutomationStepRecord;
   lastEventId?: string;
-  lastExecutionAt?: Timestamp;
-  createdAt?: Timestamp;
-  updatedAt?: Timestamp;
+  lastExecutionAt?: TimestampLike;
+  createdAt?: TimestampLike;
+  updatedAt?: TimestampLike;
 }
 
+export type GoogleSheetAccessStatus =
+  | 'verified'
+  | 'unconfigured'
+  | 'permission_denied'
+  | 'not_found'
+  | 'error';
+
 export interface AutomationHealthStatus {
+  runtime: 'vercel_serverless';
+  architecture: 'spark_apps_script_resend';
   deployed: boolean;
+  appsScriptConfigured: boolean;
+  appsScriptSecretConfigured: boolean;
   googleSheetConfigured: boolean;
+  googleSheetId: string;
   googleSheetTabName: string;
+  googleSheetAccessStatus?: GoogleSheetAccessStatus;
+  googleSheetAccessMessage?: string;
   resendApiKeyConfigured: boolean;
   resendFromEmailConfigured: boolean;
   resendFromEmailPreview?: string;
+  resendWebhookSecretConfigured: boolean;
+  resendWebhookUrl?: string;
+  cronSecretConfigured: boolean;
+  displayTimezone: string;
   firestoreDatabaseId: string;
-  serviceAccountEmail?: string;
   missingRequirements: string[];
 }

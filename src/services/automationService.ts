@@ -1,13 +1,5 @@
-import { collection, getDocs, limit, query, where } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import {
-  db,
-  FIRESTORE_DATABASE_ID,
-  FUNCTIONS_REGION,
-  functions,
-  handleFirestoreError,
-  OperationType,
-} from '../firebase/config';
+import type { User as FirebaseUser } from 'firebase/auth';
+import { auth, FIRESTORE_DATABASE_ID } from '../firebase/config';
 import type {
   AutomationHealthStatus,
   AutomationOverallStatus,
@@ -26,54 +18,162 @@ export interface RetryAutomationResponse {
   welcomeEmailError: string | null;
 }
 
-/**
- * Loads signup automation records accessible to a School Administrator:
- * - Signups belonging to the administrator's operational schoolId
- * - Newly self-registered signups in 'unassigned' pending_approval state
- */
-export async function fetchSignupAutomations(schoolId: string): Promise<SignupAutomationRecord[]> {
-  try {
-    const colRef = collection(db, 'signupAutomations');
-    const [schoolSnap, unassignedSnap] = await Promise.all([
-      getDocs(query(colRef, where('schoolId', '==', schoolId), limit(100))),
-      getDocs(query(colRef, where('schoolId', '==', 'unassigned'), limit(100))),
-    ]);
+export interface RecoverSignupsResponse {
+  ok: boolean;
+  scanSource?: 'apps_script_ledger';
+  scannedUsers: number;
+  missingRecordsCreated: number;
+  scannedAutomations: number;
+  processedCount: number;
+  completedCount: number;
+  failedCount: number;
+  skippedCount: number;
+}
 
-    const merged = new Map<string, SignupAutomationRecord>();
-    for (const d of [...schoolSnap.docs, ...unassignedSnap.docs]) {
-      const record = { uid: d.id, ...(d.data() as Record<string, unknown>) } as SignupAutomationRecord;
-      merged.set(record.uid, record);
-    }
+const DEFAULT_SHEET_ID = '1_sU5P4rT4AyezNoK9SrZOh5T0jywUkRs4BrSs_5bVLc';
 
-    return Array.from(merged.values()).sort((a, b) => {
-      const aTime = a.lastExecutionAt?.toMillis?.() ?? a.createdAt?.toMillis?.() ?? 0;
-      const bTime = b.lastExecutionAt?.toMillis?.() ?? b.createdAt?.toMillis?.() ?? 0;
-      return bTime - aTime;
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'signupAutomations');
+async function getAuthHeaders(userOverride?: FirebaseUser | null): Promise<Record<string, string>> {
+  const user = userOverride || auth.currentUser;
+  if (!user) {
+    throw new Error('Authentication required. Please sign in with Google.');
   }
+  const token = await user.getIdToken();
+  return {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+  };
+}
+
+/**
+ * Triggers the zero-key Vercel Serverless signup automation workflow for the authenticated user.
+ * Uses keepalive: true so the request can finish server-side even if the tab closes right after signup.
+ * Strictly idempotent: safe to call on new signups and returning logins alike.
+ */
+export async function triggerSignupAutomation(fbUser: FirebaseUser): Promise<void> {
+  try {
+    const headers = await getAuthHeaders(fbUser);
+    const resp = await fetch('/api/signup-automation', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ uid: fbUser.uid }),
+      keepalive: true,
+    });
+    if (!resp.ok && resp.status !== 503) {
+      const payload = (await resp.json().catch(() => ({}))) as { error?: string };
+      console.warn('Signup automation endpoint returned non-OK status:', resp.status, payload.error);
+    }
+  } catch {
+    // Non-blocking: interrupted requests are recovered on next sign-in or via /api/recover-signups cron
+  }
+}
+
+/**
+ * Loads tenant-isolated signup automation records from GET /api/automation-records
+ * (backed by the Google Apps Script Signups sheet ledger — zero service-account keys).
+ */
+export async function fetchSignupAutomations(_schoolId: string): Promise<SignupAutomationRecord[]> {
+  const headers = await getAuthHeaders();
+  const resp = await fetch('/api/automation-records', {
+    method: 'GET',
+    headers,
+  });
+
+  const contentType = resp.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    return [];
+  }
+
+  const data = (await resp.json().catch(() => ({}))) as {
+    configured?: boolean;
+    records?: SignupAutomationRecord[];
+    error?: string;
+  };
+  if (!resp.ok) {
+    throw new Error(data.error || `Unable to load signup automation records (HTTP ${resp.status}).`);
+  }
+  return Array.isArray(data.records) ? data.records : [];
 }
 
 export async function checkSignupAutomationHealth(): Promise<AutomationHealthStatus> {
   try {
-    const callable = httpsCallable<Record<string, never>, AutomationHealthStatus>(
-      functions,
-      'getSignupAutomationHealth'
-    );
-    const res = await callable({});
-    return res.data;
-  } catch {
+    const headers = await getAuthHeaders();
+    const resp = await fetch('/api/automation-health', {
+      method: 'GET',
+      headers,
+    });
+
+    const contentType = resp.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return {
+        runtime: 'vercel_serverless',
+        architecture: 'spark_apps_script_resend',
+        deployed: false,
+        appsScriptConfigured: false,
+        appsScriptSecretConfigured: false,
+        googleSheetConfigured: true,
+        googleSheetId: DEFAULT_SHEET_ID,
+        googleSheetTabName: 'Signups',
+        googleSheetAccessStatus: 'unconfigured',
+        resendApiKeyConfigured: false,
+        resendFromEmailConfigured: false,
+        resendWebhookSecretConfigured: false,
+        cronSecretConfigured: false,
+        displayTimezone: 'Asia/Kolkata',
+        firestoreDatabaseId: FIRESTORE_DATABASE_ID,
+        missingRequirements: [
+          'Vercel Serverless API routes (/api/*) are not reachable on this host yet. Deploy this project to Vercel (Firebase Spark plan supported — zero service-account keys or Blaze upgrade needed).',
+          'Deploy the bound Google Apps Script Web App from google-apps-script/SignupAutomation.gs and save GOOGLE_APPS_SCRIPT_WEB_APP_URL and SHEETS_WEBHOOK_SECRET in Vercel.',
+          'Configure RESEND_API_KEY, RESEND_FROM_EMAIL, APP_BASE_URL, and CRON_SECRET in Vercel Environment Variables.',
+        ],
+      };
+    }
+
+    if (!resp.ok) {
+      const errData = (await resp.json().catch(() => ({}))) as { error?: string };
+      return {
+        runtime: 'vercel_serverless',
+        architecture: 'spark_apps_script_resend',
+        deployed: true,
+        appsScriptConfigured: false,
+        appsScriptSecretConfigured: false,
+        googleSheetConfigured: true,
+        googleSheetId: DEFAULT_SHEET_ID,
+        googleSheetTabName: 'Signups',
+        googleSheetAccessStatus: 'error',
+        resendApiKeyConfigured: false,
+        resendFromEmailConfigured: false,
+        resendWebhookSecretConfigured: false,
+        cronSecretConfigured: false,
+        displayTimezone: 'Asia/Kolkata',
+        firestoreDatabaseId: FIRESTORE_DATABASE_ID,
+        missingRequirements: [
+          errData.error || `Automation health check returned HTTP ${resp.status}.`,
+        ],
+      };
+    }
+
+    return (await resp.json()) as AutomationHealthStatus;
+  } catch (err) {
     return {
+      runtime: 'vercel_serverless',
+      architecture: 'spark_apps_script_resend',
       deployed: false,
-      googleSheetConfigured: false,
+      appsScriptConfigured: false,
+      appsScriptSecretConfigured: false,
+      googleSheetConfigured: true,
+      googleSheetId: DEFAULT_SHEET_ID,
       googleSheetTabName: 'Signups',
+      googleSheetAccessStatus: 'unconfigured',
       resendApiKeyConfigured: false,
       resendFromEmailConfigured: false,
+      resendWebhookSecretConfigured: false,
+      cronSecretConfigured: false,
+      displayTimezone: 'Asia/Kolkata',
       firestoreDatabaseId: FIRESTORE_DATABASE_ID,
       missingRequirements: [
-        `Cloud Functions (2nd Gen) are not yet deployed in region "${FUNCTIONS_REGION}".`,
-        'Upgrade the Firebase project to Blaze (pay-as-you-go), configure functions/.env (GOOGLE_SHEET_ID, RESEND_FROM_EMAIL), set RESEND_API_KEY via `firebase functions:secrets:set RESEND_API_KEY`, share your Google Sheet with the Cloud Functions service account as Editor, and run `firebase deploy --only functions`.',
+        err instanceof Error
+          ? err.message
+          : 'Vercel Serverless API routes (/api/*) are not reachable on this host yet.',
       ],
     };
   }
@@ -83,10 +183,28 @@ export async function retrySignupAutomationAction(params: {
   uid: string;
   target: 'all' | 'googleSheets' | 'welcomeEmail';
 }): Promise<RetryAutomationResponse> {
-  const callable = httpsCallable<
-    { uid: string; target: 'all' | 'googleSheets' | 'welcomeEmail' },
-    RetryAutomationResponse
-  >(functions, 'retrySignupAutomation');
-  const res = await callable(params);
-  return res.data;
+  const headers = await getAuthHeaders();
+  const resp = await fetch('/api/automation-retry', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(params),
+  });
+  const data = (await resp.json().catch(() => ({}))) as RetryAutomationResponse & { error?: string };
+  if (!resp.ok) {
+    throw new Error(data.error || `Unable to retry signup automation (HTTP ${resp.status}).`);
+  }
+  return data;
+}
+
+export async function recoverPendingSignupsAction(): Promise<RecoverSignupsResponse> {
+  const headers = await getAuthHeaders();
+  const resp = await fetch('/api/recover-signups', {
+    method: 'POST',
+    headers,
+  });
+  const data = (await resp.json().catch(() => ({}))) as RecoverSignupsResponse & { error?: string };
+  if (!resp.ok) {
+    throw new Error(data.error || `Unable to recover pending signups (HTTP ${resp.status}).`);
+  }
+  return data;
 }
