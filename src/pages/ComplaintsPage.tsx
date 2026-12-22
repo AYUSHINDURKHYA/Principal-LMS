@@ -124,12 +124,31 @@ export const ComplaintsPage: React.FC = () => {
   const classMap = useMemo(() => new Map(data.classes.map((c) => [c.id, c.name])), [data.classes]);
   const today = todayISO();
 
+  const [slaFilter, setSlaFilter] = useState<'all' | 'ok' | 'aging' | 'breach'>('all');
+
+  const getTicketSla = (c: Complaint): { level: 'resolved' | 'ok' | 'aging' | 'breach'; label: string } => {
+    if (c.status === 'Resolved') return { level: 'resolved', label: 'Closed' };
+    const ageDays = Math.max(0, daysBetween(c.dateReceived, today));
+    const daysLeft = daysBetween(today, c.responseDeadline);
+    if (daysLeft < 0 || ageDays >= 3) {
+      return { level: 'breach', label: `${ageDays}d old · SLA Breach` };
+    }
+    if (ageDays === 2 || daysLeft === 0) {
+      return { level: 'aging', label: `${ageDays}d old · Aging` };
+    }
+    return { level: 'ok', label: `${ageDays}d old · On Track` };
+  };
+
   const filteredComplaints = useMemo(() => {
     const q = search.trim().toLowerCase();
     return data.complaints
       .filter((c) => {
         if (statusFilter !== 'all' && c.status !== statusFilter) return false;
         if (categoryFilter !== 'all' && c.category !== categoryFilter) return false;
+        if (slaFilter !== 'all') {
+          const sla = getTicketSla(c);
+          if (sla.level !== slaFilter) return false;
+        }
         if (
           q &&
           !c.ticketNumber.toLowerCase().includes(q) &&
@@ -146,7 +165,7 @@ export const ComplaintsPage: React.FC = () => {
         if (b.status === 'Escalated' && a.status !== 'Escalated') return 1;
         return a.responseDeadline.localeCompare(b.responseDeadline);
       });
-  }, [data.complaints, statusFilter, categoryFilter, search]);
+  }, [data.complaints, statusFilter, categoryFilter, slaFilter, search, today]);
 
   const stats = useMemo(() => {
     const open = data.complaints.filter((c) => c.status !== 'Resolved').length;
@@ -154,8 +173,9 @@ export const ComplaintsPage: React.FC = () => {
     const overdue = data.complaints.filter(
       (c) => c.status !== 'Resolved' && daysBetween(today, c.responseDeadline) < 0
     ).length;
+    const slaBreaches = data.complaints.filter((c) => getTicketSla(c).level === 'breach').length;
     const resolved = data.complaints.filter((c) => c.status === 'Resolved').length;
-    return { open, escalated, overdue, resolved };
+    return { open, escalated, overdue, slaBreaches, resolved };
   }, [data.complaints, today]);
 
   const handleStudentPick = (studentId: string) => {
@@ -393,6 +413,24 @@ export const ComplaintsPage: React.FC = () => {
         </StaggerItem>
       </StaggerGrid>
 
+      {stats.slaBreaches > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900">
+          <div className="flex items-center gap-2 font-medium">
+            <AlertOctagon className="w-4 h-4 text-red-600 shrink-0" />
+            <span>
+              <strong>{stats.slaBreaches}</strong> unresolved ticket{stats.slaBreaches === 1 ? ' has' : 's have'} breached the 48h SLA or response deadline.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSlaFilter((prev) => (prev === 'breach' ? 'all' : 'breach'))}
+            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-red-700 text-white hover:bg-red-800 cursor-pointer"
+          >
+            {slaFilter === 'breach' ? 'Show All Tickets' : 'Filter SLA Breaches'}
+          </button>
+        </div>
+      )}
+
       {/* Filters & Register Action */}
       <div className="surface-card rounded-2xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -481,6 +519,16 @@ export const ComplaintsPage: React.FC = () => {
               </option>
             ))}
           </select>
+          <select
+            value={slaFilter}
+            onChange={(e) => setSlaFilter(e.target.value as 'all' | 'ok' | 'aging' | 'breach')}
+            className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+          >
+            <option value="all">All SLA Status</option>
+            <option value="ok">On Track (&lt;48h)</option>
+            <option value="aging">Aging (48h)</option>
+            <option value="breach">SLA Breach</option>
+          </select>
         </div>
       </div>
 
@@ -563,6 +611,23 @@ export const ComplaintsPage: React.FC = () => {
                         >
                           {c.status}
                         </span>
+                        {(() => {
+                          const sla = getTicketSla(c);
+                          if (sla.level === 'resolved') return null;
+                          return (
+                            <div
+                              className={`mt-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                                sla.level === 'breach'
+                                  ? 'bg-red-50 text-red-700 border-red-200'
+                                  : sla.level === 'aging'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              }`}
+                            >
+                              {sla.label}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <button

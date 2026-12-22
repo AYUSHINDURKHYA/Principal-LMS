@@ -4,19 +4,22 @@ import type { CampusTextureLibrary } from './campusTextures';
 export interface CampusBuildingHandle {
   id: string;
   group: THREE.Group;
-  beaconMat: THREE.MeshStandardMaterial;
+  accentMats: THREE.MeshStandardMaterial[];
   beaconRing: THREE.Mesh;
-  beaconSpire: THREE.Mesh;
   proxyMesh: THREE.Mesh;
   selectionRing: THREE.Mesh;
-  baseHeight: number;
+  labelAnchor: THREE.Vector3;
+  cameraOffset: [number, number, number];
+  worldCenter: THREE.Vector3;
+  baseBeaconY: number;
 }
 
 export interface AnimatedCampusParts {
   flagMesh: THREE.Mesh | null;
   flagBasePositions: Float32Array | null;
   fountainRings: THREE.Mesh[];
-  fountainWater: THREE.Mesh | null;
+  cruisingBus: THREE.Group | null;
+  clouds: THREE.Group[];
 }
 
 function addShadow(
@@ -24,6 +27,8 @@ function addShadow(
   tex: CampusTextureLibrary,
   width: number,
   depth: number,
+  x = 0,
+  z = 0,
   y = 0.04
 ): THREE.Mesh {
   const mat = new THREE.MeshBasicMaterial({
@@ -37,63 +42,80 @@ function addShadow(
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), mat);
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = y;
+  mesh.position.set(x, y, z);
   parent.add(mesh);
   return mesh;
 }
 
-function createBeaconCluster(
+/** Framed single-sided plaque so rear views never show mirrored text. */
+function createFramedPlaque(
+  tex: CampusTextureLibrary,
+  title: string,
+  subtitle: string | undefined,
+  width: number,
+  height: number
+): THREE.Group {
+  const holder = new THREE.Group();
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: 0x0b1220,
+    roughness: 0.36,
+    metalness: 0.65,
+  });
+  const back = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.14), frameMat);
+  back.castShadow = true;
+  holder.add(back);
+
+  const plaqueTex = tex.createPlaque(title, subtitle);
+  const faceMat = new THREE.MeshStandardMaterial({
+    map: plaqueTex,
+    roughness: 0.32,
+    metalness: 0.15,
+    emissive: 0x0b1220,
+    emissiveMap: plaqueTex,
+    emissiveIntensity: 0.25,
+  });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.06, height - 0.06), faceMat);
+  face.position.z = 0.075;
+  holder.add(face);
+  return holder;
+}
+
+/** Architectural rooftop telemetry halo + emissive strip accent (no ugly floating spikes). */
+function createMetricHalo(
   x: number,
   y: number,
   z: number,
   radius: number,
   initialColor = 0x0d9488
 ): {
-  group: THREE.Group;
+  haloGroup: THREE.Group;
   beaconMat: THREE.MeshStandardMaterial;
   beaconRing: THREE.Mesh;
-  beaconSpire: THREE.Mesh;
 } {
-  const group = new THREE.Group();
-  group.position.set(x, y, z);
+  const haloGroup = new THREE.Group();
+  haloGroup.position.set(x, y, z);
 
   const beaconMat = new THREE.MeshStandardMaterial({
     color: initialColor,
     emissive: initialColor,
-    emissiveIntensity: 0.85,
+    emissiveIntensity: 0.9,
     roughness: 0.25,
-    metalness: 0.45,
+    metalness: 0.5,
   });
 
-  const spireGeo = new THREE.CylinderGeometry(0.14, 0.28, 1.8, 12);
-  spireGeo.translate(0, 0.9, 0);
-  const beaconSpire = new THREE.Mesh(spireGeo, beaconMat);
-  group.add(beaconSpire);
-
-  const ringGeo = new THREE.TorusGeometry(radius, 0.06, 10, 36);
-  const beaconRing = new THREE.Mesh(ringGeo, beaconMat);
+  const beaconRing = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.075, 12, 48), beaconMat);
   beaconRing.rotation.x = Math.PI / 2;
-  beaconRing.position.y = 0.18;
-  group.add(beaconRing);
+  haloGroup.add(beaconRing);
 
-  const cap = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.28, 0),
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: initialColor,
-      emissiveIntensity: 0.9,
-      roughness: 0.15,
-      metalness: 0.7,
-    })
-  );
-  cap.position.y = 1.9;
-  beaconSpire.add(cap);
+  const coreGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), beaconMat);
+  coreGem.position.y = 0.52;
+  beaconRing.add(coreGem);
 
-  return { group, beaconMat, beaconRing, beaconSpire };
+  return { haloGroup, beaconMat, beaconRing };
 }
 
 function createSelectionRing(width: number, depth: number): THREE.Mesh {
-  const radius = Math.max(width, depth) * 0.62;
+  const radius = Math.max(width, depth) * 0.6;
   const mat = new THREE.MeshBasicMaterial({
     color: 0x2dd4bf,
     transparent: true,
@@ -101,9 +123,9 @@ function createSelectionRing(width: number, depth: number): THREE.Mesh {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(radius, radius + 0.36, 48), mat);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(radius, radius + 0.34, 56), mat);
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.09;
+  ring.position.y = 0.1;
   return ring;
 }
 
@@ -116,11 +138,7 @@ function createProxyBox(
 ): THREE.Mesh {
   const proxy = new THREE.Mesh(
     new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    })
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
   );
   proxy.position.y = yCenter;
   proxy.userData.campusId = id;
@@ -128,33 +146,105 @@ function createProxyBox(
   return proxy;
 }
 
-function createPlaqueMesh(
-  tex: CampusTextureLibrary,
-  title: string,
-  subtitle: string | undefined,
-  width: number,
-  height: number
-): THREE.Mesh {
-  const plaqueTex = tex.createPlaque(title, subtitle);
-  const mat = new THREE.MeshStandardMaterial({
-    map: plaqueTex,
-    roughness: 0.38,
-    metalness: 0.2,
-    emissive: 0x0b1220,
-    emissiveMap: plaqueTex,
-    emissiveIntensity: 0.24,
+/** Procedural Gradient Sky Dome with directional sun disc glow. */
+export function buildSkyDome(): {
+  mesh: THREE.Mesh;
+  uniforms: {
+    uTopColor: { value: THREE.Color };
+    uHorizonColor: { value: THREE.Color };
+    uSunColor: { value: THREE.Color };
+    uSunDir: { value: THREE.Vector3 };
+  };
+} {
+  const uniforms = {
+    uTopColor: { value: new THREE.Color(0x5b9bd5) },
+    uHorizonColor: { value: new THREE.Color(0xd5e6f5) },
+    uSunColor: { value: new THREE.Color(0xfff4d6) },
+    uSunDir: { value: new THREE.Vector3(28, 22, 20).normalize() },
+  };
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms,
+    vertexShader: `
+      varying vec3 vWorldDir;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldDir = normalize(wp.xyz);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTopColor;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uSunColor;
+      uniform vec3 uSunDir;
+      varying vec3 vWorldDir;
+      void main() {
+        vec3 d = normalize(vWorldDir);
+        float h = clamp(d.y * 1.15, 0.0, 1.0);
+        vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.62));
+        float sunAmt = max(dot(d, normalize(uSunDir)), 0.0);
+        sky += uSunColor * pow(sunAmt, 24.0) * 0.28;
+        sky += uSunColor * pow(sunAmt, 320.0) * 0.85;
+        gl_FragColor = vec4(sky, 1.0);
+      }
+    `,
   });
-  return new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.12), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(155, 28, 18), mat);
+  mesh.name = 'sky_dome';
+  return { mesh, uniforms };
 }
 
-/** Grounds, avenues, driveway loop, perimeter hedges, and distant hills. */
+/** Soft drifting low-poly architectural cloud puffs high above the horizon. */
+export function buildClouds(animated: AnimatedCampusParts): THREE.Group {
+  const root = new THREE.Group();
+  root.name = 'clouds';
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  const specs: Array<[number, number, number, number]> = [
+    [-46, 34, -44, 1.3],
+    [12, 38, -56, 1.6],
+    [52, 33, -38, 1.2],
+    [-28, 41, -72, 1.8],
+    [34, 42, -68, 1.4],
+  ];
+  specs.forEach(([x, y, z, s], idx) => {
+    const c = new THREE.Group();
+    c.position.set(x, y, z);
+    c.userData.baseX = x;
+    c.userData.speed = 0.65 + (idx % 3) * 0.25;
+    const offsets: Array<[number, number, number, number]> = [
+      [0, 0, 0, 3.8],
+      [-3.4, -0.5, 0.6, 2.7],
+      [3.6, -0.4, -0.4, 2.9],
+      [1.2, 0.9, 0.3, 2.5],
+    ];
+    offsets.forEach(([ox, oy, oz, r]) => {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat);
+      puff.scale.set(1.4, 0.52, 0.9);
+      puff.position.set(ox, oy, oz);
+      c.add(puff);
+    });
+    c.scale.setScalar(s);
+    root.add(c);
+    animated.clouds.push(c);
+  });
+  return root;
+}
+
+/** Grounds, plaza, feeder walkways to every building door, sports court, perimeter hedges & hills. */
 export function buildCampusGrounds(tex: CampusTextureLibrary): THREE.Group {
   const root = new THREE.Group();
   root.name = 'campus_grounds';
 
-  // Main horizon-spanning green lawn
   const lawn = new THREE.Mesh(
-    new THREE.PlaneGeometry(260, 260),
+    new THREE.PlaneGeometry(290, 290),
     new THREE.MeshStandardMaterial({
       map: tex.lawnColor,
       roughnessMap: tex.lawnRoughness,
@@ -166,30 +256,29 @@ export function buildCampusGrounds(tex: CampusTextureLibrary): THREE.Group {
   lawn.receiveShadow = true;
   root.add(lawn);
 
-  // Subtle sculpted outer hill mounds blending into horizon fog
+  // Rolling horizon hills fading cleanly into fog
   const hillMat = new THREE.MeshStandardMaterial({
-    color: 0x557d50,
+    color: 0x527d4d,
     roughness: 0.98,
     metalness: 0.0,
   });
   const hills: Array<[number, number, number, number, number]> = [
-    [-58, -52, 28, 7.5, 22],
-    [0, -64, 34, 8.5, 24],
-    [60, -48, 26, 7.0, 22],
-    [-68, 10, 22, 5.5, 28],
-    [68, 14, 24, 6.2, 28],
-    [-50, 62, 26, 5.0, 20],
-    [52, 60, 28, 5.5, 20],
+    [-68, -58, 34, 9.0, 26],
+    [-8, -74, 42, 10.5, 28],
+    [68, -56, 32, 8.2, 26],
+    [-76, 8, 26, 6.2, 32],
+    [76, 12, 28, 7.0, 32],
+    [-58, 72, 30, 5.8, 24],
+    [58, 70, 30, 6.0, 24],
   ];
   hills.forEach(([x, z, rx, ry, rz]) => {
     const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), hillMat);
     mound.scale.set(rx, ry, rz);
-    mound.position.set(x, -ry * 0.42, z);
+    mound.position.set(x, -ry * 0.44, z);
     mound.receiveShadow = true;
     root.add(mound);
   });
 
-  // Central Courtyard Stone Plaza (raised Y + polygonOffset avoids Z-fighting)
   const pavingMat = new THREE.MeshStandardMaterial({
     map: tex.pavingColor,
     roughnessMap: tex.pavingRoughness,
@@ -200,41 +289,92 @@ export function buildCampusGrounds(tex: CampusTextureLibrary): THREE.Group {
     polygonOffsetUnits: -1,
   });
 
-  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.5, 0.08, 48), pavingMat);
+  // Central courtyard circular plaza + compass inlay
+  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.5, 0.08, 56), pavingMat);
   plaza.position.y = 0.04;
   plaza.receiveShadow = true;
   root.add(plaza);
 
-  // Decorative stone apron ring around plaza
-  const apronMat = new THREE.MeshStandardMaterial({
-    color: 0x0f766e,
-    roughness: 0.72,
-    metalness: 0.12,
+  const compass = new THREE.Mesh(
+    new THREE.PlaneGeometry(15.6, 15.6),
+    new THREE.MeshBasicMaterial({
+      map: tex.compassDecal,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
+  compass.rotation.x = -Math.PI / 2;
+  compass.position.y = 0.085;
+  root.add(compass);
+
+  // Connected Avenue Walkways (every building door joins the stone network cleanly)
+  const paths: Array<[number, number, number, number, number]> = [
+    [0, 4.2, 4.0, 30.8, 0.06],       // Central N-S avenue (Gate -> Main Block)
+    [0, 2.5, 25.0, 3.0, 0.06],       // Central E-W avenue (Staff <-> Finance)
+    [0, -4.6, 36.0, 2.1, 0.055],     // Upper cross-walk connecting Main & Class Wings
+    [-5.0, 13.6, 7.6, 2.0, 0.055],   // Feeder to Parent Helpdesk Lodge
+    [0, 19.6, 10.6, 4.2, 0.055],     // Gate drop-off plaza
+    [3.7, 13.4, 3.8, 2.2, 0.055],    // Connector path from avenue to Sports Court
+    [-19.5, -10.8, 2.6, 15.8, 0.05], // West Class Wing promenade
+    [19.5, -10.8, 2.6, 15.8, 0.05],  // East Class Wing promenade
+  ];
+  paths.forEach(([x, z, w, d, h]) => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), pavingMat);
+    p.position.set(x, h / 2, z);
+    p.receiveShadow = true;
+    root.add(p);
   });
-  const apronRing = new THREE.Mesh(new THREE.RingGeometry(8.1, 8.55, 48), apronMat);
-  apronRing.rotation.x = -Math.PI / 2;
-  apronRing.position.y = 0.085;
-  apronRing.receiveShadow = true;
-  root.add(apronRing);
 
-  // North-South & East-West Courtyard Avenues
-  const nsWalk = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.06, 31.5), pavingMat);
-  nsWalk.position.set(0, 0.03, 4.0);
-  nsWalk.receiveShadow = true;
-  root.add(nsWalk);
+  // Multi-Sport Basketball Court in the SE Courtyard Lawn
+  const courtFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(11.6, 0.06, 6.8),
+    new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.78 })
+  );
+  courtFrame.position.set(11.2, 0.03, 13.4);
+  courtFrame.receiveShadow = true;
+  root.add(courtFrame);
 
-  const ewWalk = new THREE.Mesh(new THREE.BoxGeometry(29.0, 0.06, 3.2), pavingMat);
-  ewWalk.position.set(0, 0.03, 2.5);
-  ewWalk.receiveShadow = true;
-  root.add(ewWalk);
+  const courtSurface = new THREE.Mesh(
+    new THREE.PlaneGeometry(11.0, 6.2),
+    new THREE.MeshStandardMaterial({
+      map: tex.courtColor,
+      roughness: 0.76,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+  );
+  courtSurface.rotation.x = -Math.PI / 2;
+  courtSurface.position.set(11.2, 0.065, 13.4);
+  courtSurface.receiveShadow = true;
+  root.add(courtSurface);
 
-  // Upper cross-walkway connecting Main Block & Class Pavilions
-  const northWalk = new THREE.Mesh(new THREE.BoxGeometry(34.0, 0.055, 2.3), pavingMat);
-  northWalk.position.set(0, 0.028, -4.6);
-  northWalk.receiveShadow = true;
-  root.add(northWalk);
+  // Two crisp Basketball Hoops
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.8 });
+  const boardMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.1 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.35, metalness: 0.5 });
+  [-5.1, 5.1].forEach((ox) => {
+    const hGroup = new THREE.Group();
+    hGroup.position.set(11.2 + ox, 0.06, 13.4);
+    const dir = ox < 0 ? 1 : -1;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.7, 10), poleMat);
+    post.position.y = 1.35;
+    post.castShadow = true;
+    hGroup.add(post);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 1.35), boardMat);
+    board.position.set(dir * 0.34, 2.55, 0);
+    hGroup.add(board);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 8, 20), rimMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(dir * 0.56, 2.34, 0);
+    hGroup.add(rim);
+    root.add(hGroup);
+  });
 
-  // Front Asphalt Access Driveway
+  // Two-lane Front Asphalt Avenue spanning smoothly past the campus edge
   const asphaltMat = new THREE.MeshStandardMaterial({
     map: tex.asphaltColor,
     roughness: 0.9,
@@ -243,18 +383,21 @@ export function buildCampusGrounds(tex: CampusTextureLibrary): THREE.Group {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
-  const drive = new THREE.Mesh(new THREE.BoxGeometry(58, 0.05, 5.4), asphaltMat);
-  drive.position.set(0, 0.025, 22.8);
+  const drive = new THREE.Mesh(new THREE.BoxGeometry(92, 0.05, 6.2), asphaltMat);
+  drive.position.set(0, 0.025, 23.4);
   drive.receiveShadow = true;
   root.add(drive);
 
-  // Drop-off layby connecting gate to driveway
-  const layby = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.055, 4.2), pavingMat);
-  layby.position.set(0, 0.028, 19.6);
-  layby.receiveShadow = true;
-  root.add(layby);
+  // Subtle concrete curbs flanking driveway
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.85 });
+  [20.2, 26.6].forEach((z) => {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(92, 0.12, 0.28), curbMat);
+    curb.position.set(0, 0.06, z);
+    curb.receiveShadow = true;
+    root.add(curb);
+  });
 
-  // Perimeter stone curb wall + neatly trimmed hedge border
+  // Low Perimeter Stone Wall + Trimmed Hedge Border
   const stoneMat = new THREE.MeshStandardMaterial({
     map: tex.stoneColor,
     roughnessMap: tex.stoneRoughness,
@@ -266,35 +409,54 @@ export function buildCampusGrounds(tex: CampusTextureLibrary): THREE.Group {
     roughness: 0.94,
     metalness: 0.0,
   });
-
   const segments: Array<[number, number, number, number]> = [
-    [-16.5, 19.5, 22, 0.55], // front left
-    [16.5, 19.5, 22, 0.55],  // front right
-    [0, -21.5, 56, 0.55],    // back
-    [-27.8, -1, 0.55, 41.5], // left
-    [27.8, -1, 0.55, 41.5],  // right
+    [-17.2, 19.5, 23.2, 0.55], // front left
+    [17.2, 19.5, 23.2, 0.55],  // front right
+    [0, -22.2, 57.6, 0.55],    // back
+    [-28.8, -1.4, 0.55, 42.2], // left
+    [28.8, -1.4, 0.55, 42.2],  // right
   ];
   segments.forEach(([x, z, w, d]) => {
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(w, 0.55, d), stoneMat);
-    curb.position.set(x, 0.275, z);
-    curb.castShadow = true;
-    curb.receiveShadow = true;
-    root.add(curb);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 0.52, d), stoneMat);
+    wall.position.set(x, 0.26, z);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    root.add(wall);
 
     const hedge = new THREE.Mesh(
-      new THREE.BoxGeometry(w > d ? w - 0.5 : 0.72, 0.72, d > w ? d - 0.5 : 0.72),
+      new THREE.BoxGeometry(w > d ? w - 0.5 : 0.72, 0.7, d > w ? d - 0.5 : 0.72),
       hedgeMat
     );
-    hedge.position.set(x, 0.88, z);
+    hedge.position.set(x, 0.84, z);
     hedge.castShadow = true;
     hedge.receiveShadow = true;
     root.add(hedge);
   });
 
+  // Four courtyard stone benches encircling the central fountain
+  const benchWood = new THREE.MeshStandardMaterial({ color: 0x7c5439, roughness: 0.78 });
+  [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2].forEach((a) => {
+    const angle = a + Math.PI / 4;
+    const bGroup = new THREE.Group();
+    bGroup.position.set(Math.cos(angle) * 5.6, 0.08, Math.sin(angle) * 5.6);
+    bGroup.rotation.y = -angle + Math.PI / 2;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 0.54), benchWood);
+    seat.position.y = 0.44;
+    seat.castShadow = true;
+    bGroup.add(seat);
+    [-0.72, 0.72].forEach((lx) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.48), stoneMat);
+      leg.position.set(lx, 0.21, 0);
+      leg.castShadow = true;
+      bGroup.add(leg);
+    });
+    root.add(bGroup);
+  });
+
   return root;
 }
 
-/** Multi-tier central LatheGeometry fountain with animated water rings. */
+/** Multi-tier LatheGeometry fountain with animated water rings. */
 export function buildCentralFountain(
   tex: CampusTextureLibrary,
   animated: AnimatedCampusParts
@@ -316,16 +478,15 @@ export function buildCentralFountain(
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0x14b8a6,
     emissive: 0x0f766e,
-    emissiveIntensity: 0.22,
+    emissiveIntensity: 0.24,
     roughness: 0.08,
     metalness: 0.15,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.88,
   });
 
-  addShadow(g, tex, 7.6, 7.6, 0.09);
+  addShadow(g, tex, 7.6, 7.6, 0, 0, 0.09);
 
-  // Outer stone basin via LatheGeometry
   const basinProfile = [
     new THREE.Vector2(0.01, 0.0),
     new THREE.Vector2(3.15, 0.0),
@@ -343,7 +504,6 @@ export function buildCentralFountain(
   basin.receiveShadow = true;
   g.add(basin);
 
-  // Tiered pedestal via LatheGeometry
   const pedProfile = [
     new THREE.Vector2(0.01, 0.0),
     new THREE.Vector2(0.76, 0.0),
@@ -362,7 +522,6 @@ export function buildCentralFountain(
   pedestal.receiveShadow = true;
   g.add(pedestal);
 
-  // Brass spout finial
   const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.14, 0.56, 16), brassMat);
   finial.position.y = 3.04;
   finial.castShadow = true;
@@ -371,9 +530,7 @@ export function buildCentralFountain(
   const water = new THREE.Mesh(new THREE.CylinderGeometry(2.72, 2.72, 0.08, 36), waterMat);
   water.position.y = 0.72;
   g.add(water);
-  animated.fountainWater = water;
 
-  // Two concentric animated ripple rings
   for (let i = 0; i < 2; i += 1) {
     const rMat = new THREE.MeshBasicMaterial({
       color: 0xccfbf1,
@@ -392,7 +549,7 @@ export function buildCentralFountain(
   return g;
 }
 
-/** Hero Main Academic Block (10+ composite architectural parts). */
+/** Hero Main Academic Block (clean pediment, portico frieze plaque, solar roof panels, waving pennant). */
 export function buildMainAcademicBlock(
   tex: CampusTextureLibrary,
   schoolTitle: string,
@@ -401,7 +558,7 @@ export function buildMainAcademicBlock(
 ): CampusBuildingHandle {
   const group = new THREE.Group();
   group.name = 'main_block';
-  group.position.set(0, 0, -11.5);
+  group.position.set(0, 0, -11.8);
 
   const wallMat = new THREE.MeshStandardMaterial({
     map: tex.stoneColor,
@@ -414,15 +571,22 @@ export function buildMainAcademicBlock(
     roughness: 0.68,
     metalness: 0.14,
   });
-  const tealMat = new THREE.MeshStandardMaterial({
+  const accentMat = new THREE.MeshStandardMaterial({
     color: 0x0d9488,
+    emissive: 0x0d9488,
+    emissiveIntensity: 0.55,
     roughness: 0.34,
     metalness: 0.58,
   });
   const glassMat = new THREE.MeshStandardMaterial({
     map: tex.windowColor,
     roughness: 0.1,
-    metalness: 0.22,
+    metalness: 0.24,
+  });
+  const solarMat = new THREE.MeshStandardMaterial({
+    map: tex.solarColor,
+    roughness: 0.22,
+    metalness: 0.55,
   });
   const brassMat = new THREE.MeshStandardMaterial({
     color: 0xe2b755,
@@ -430,21 +594,21 @@ export function buildMainAcademicBlock(
     metalness: 0.86,
   });
 
-  addShadow(group, tex, 18.8, 10.2, 0.03);
+  addShadow(group, tex, 18.8, 10.6, 0, 0, 0.03);
 
-  // 1. Stepped stone plinth
+  // Plinth & wide grand stairs
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.58, 7.6), wallMat);
   plinth.position.y = 0.29;
   plinth.castShadow = true;
   plinth.receiveShadow = true;
   group.add(plinth);
 
-  const steps = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.3, 1.8), wallMat);
-  steps.position.set(0, 0.15, 4.3);
+  const steps = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.3, 1.9), wallMat);
+  steps.position.set(0, 0.15, 4.4);
   steps.receiveShadow = true;
   group.add(steps);
 
-  // 2. Central 2-story atrium body + recessed wings
+  // Atrium + twin wings with rooftop solar arrays
   const core = new THREE.Mesh(new THREE.BoxGeometry(8.2, 5.4, 6.2), wallMat);
   core.position.y = 3.28;
   core.castShadow = true;
@@ -463,46 +627,51 @@ export function buildMainAcademicBlock(
     wingRoof.castShadow = true;
     group.add(wingRoof);
 
-    const wingTrim = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.16, 0.16), tealMat);
-    wingTrim.position.set(x, 4.74, 2.62);
+    const wingTrim = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.16, 0.16), accentMat);
+    wingTrim.position.set(x, 4.74, 2.64);
     group.add(wingTrim);
 
-    // Wing curtain glass bands
     const wingGlass = new THREE.Mesh(new THREE.BoxGeometry(3.3, 2.8, 0.16), glassMat);
     wingGlass.position.set(x, 2.75, 2.52);
     group.add(wingGlass);
+
+    // Tilted solar array panel on each wing roof
+    const solar = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.08, 2.2), solarMat);
+    solar.position.set(x, 5.45, -0.4);
+    solar.rotation.x = 0.22;
+    solar.castShadow = true;
+    group.add(solar);
   });
 
-  // 3. Central roof parapet + overhang cornice
+  // Central cornice + recessed glazed bay
   const cornice = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.46, 6.8), slateMat);
   cornice.position.y = 6.18;
   cornice.castShadow = true;
   group.add(cornice);
 
-  // 4. Grand recessed glass bay
   const centerGlass = new THREE.Mesh(new THREE.BoxGeometry(5.6, 4.1, 0.18), glassMat);
   centerGlass.position.set(0, 3.1, 3.12);
   group.add(centerGlass);
 
-  // 5. Portico canopy + 4 classical columns
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.34, 1.9), slateMat);
-  canopy.position.set(0, 4.92, 3.85);
+  // Portico canopy + 4 classical columns
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.36, 2.0), slateMat);
+  canopy.position.set(0, 4.92, 3.9);
   canopy.castShadow = true;
   group.add(canopy);
 
-  const canopyBand = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.14, 0.16), tealMat);
-  canopyBand.position.set(0, 4.76, 4.8);
+  const canopyBand = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.14, 0.16), accentMat);
+  canopyBand.position.set(0, 4.74, 4.9);
   group.add(canopyBand);
 
   [-2.5, -0.9, 0.9, 2.5].forEach((cx) => {
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 4.35, 16), wallMat);
-    col.position.set(cx, 2.68, 4.35);
+    col.position.set(cx, 2.68, 4.42);
     col.castShadow = true;
     col.receiveShadow = true;
     group.add(col);
   });
 
-  // 6. Beveled triangular pediment above portico
+  // Pediment sits cleanly above the canopy frieze plaque
   const pedShape = new THREE.Shape();
   pedShape.moveTo(-3.4, 0);
   pedShape.lineTo(3.4, 0);
@@ -516,11 +685,11 @@ export function buildMainAcademicBlock(
     bevelSegments: 2,
   });
   const pediment = new THREE.Mesh(pedGeo, wallMat);
-  pediment.position.set(0, 5.1, 4.26);
+  pediment.position.set(0, 5.18, 4.2);
   pediment.castShadow = true;
   group.add(pediment);
 
-  // 7. Rooftop clock turret + glowing clock dial
+  // Clock turret + dial
   const turret = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.1, 2.2), wallMat);
   turret.position.set(0, 7.4, 0.4);
   turret.castShadow = true;
@@ -534,18 +703,14 @@ export function buildMainAcademicBlock(
 
   const clock = new THREE.Mesh(
     new THREE.CircleGeometry(0.72, 28),
-    new THREE.MeshStandardMaterial({
-      map: tex.clockDial,
-      roughness: 0.3,
-      metalness: 0.1,
-    })
+    new THREE.MeshStandardMaterial({ map: tex.clockDial, roughness: 0.3, metalness: 0.1 })
   );
   clock.position.set(0, 7.45, 1.52);
   group.add(clock);
 
-  // 8. Front Flagpole + animated waving pennant
+  // Flagpole + waving school pennant
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 7.8, 12), brassMat);
-  pole.position.set(-5.6, 3.9, 5.2);
+  pole.position.set(-5.6, 3.9, 5.3);
   pole.castShadow = true;
   group.add(pole);
 
@@ -556,47 +721,49 @@ export function buildMainAcademicBlock(
     new THREE.MeshStandardMaterial({
       color: 0x0d9488,
       emissive: 0x0f766e,
-      emissiveIntensity: 0.18,
+      emissiveIntensity: 0.2,
       roughness: 0.72,
       metalness: 0.0,
       side: THREE.DoubleSide,
     })
   );
-  flagMesh.position.set(-5.6, 7.25, 5.2);
+  flagMesh.position.set(-5.6, 7.25, 5.3);
   group.add(flagMesh);
   animated.flagMesh = flagMesh;
   animated.flagBasePositions = new Float32Array(
     (flagGeo.attributes.position as THREE.BufferAttribute).array
   );
 
-  // 9. Dynamic School Name Plaque
-  const plaque = createPlaqueMesh(tex, schoolTitle, subtitle, 5.4, 1.15);
-  plaque.position.set(0, 5.6, 4.9);
+  // Clean non-mirrored frieze plaque positioned neatly on the portico beam
+  const plaque = createFramedPlaque(tex, schoolTitle, subtitle, 5.4, 0.96);
+  plaque.position.set(0, 4.94, 4.98);
   group.add(plaque);
 
-  // 10. Beacon spire & halo
-  const beacon = createBeaconCluster(0, 9.85, 0.4, 1.55);
-  group.add(beacon.group);
+  // Refined rooftop telemetry halo
+  const halo = createMetricHalo(0, 10.65, 0.4, 1.45);
+  group.add(halo.haloGroup);
 
   const selectionRing = createSelectionRing(17.5, 9.2);
   group.add(selectionRing);
 
-  const proxyMesh = createProxyBox('main_block', 17.4, 10.5, 9.4, 5.2);
+  const proxyMesh = createProxyBox('main_block', 17.6, 11.4, 9.8, 5.6);
   group.add(proxyMesh);
 
   return {
     id: 'main_block',
     group,
-    beaconMat: beacon.beaconMat,
-    beaconRing: beacon.beaconRing,
-    beaconSpire: beacon.beaconSpire,
+    accentMats: [accentMat, halo.beaconMat],
+    beaconRing: halo.beaconRing,
     proxyMesh,
     selectionRing,
-    baseHeight: 9.85,
+    labelAnchor: new THREE.Vector3(0, 11.8, -11.4),
+    cameraOffset: [0, 11, 21],
+    worldCenter: new THREE.Vector3(0, 3.6, -11.8),
+    baseBeaconY: 10.65,
   };
 }
 
-/** Staff & Admin Wing Villa (west side). */
+/** Staff & Admin Wing Villa (west courtyard flank). */
 export function buildStaffVilla(tex: CampusTextureLibrary): CampusBuildingHandle {
   const group = new THREE.Group();
   group.name = 'staff_villa';
@@ -621,10 +788,17 @@ export function buildStaffVilla(tex: CampusTextureLibrary): CampusBuildingHandle
   const glassMat = new THREE.MeshStandardMaterial({
     map: tex.windowColor,
     roughness: 0.1,
-    metalness: 0.2,
+    metalness: 0.22,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: 0x0d9488,
+    emissive: 0x0d9488,
+    emissiveIntensity: 0.5,
+    roughness: 0.35,
+    metalness: 0.5,
   });
 
-  addShadow(group, tex, 9.8, 11.4, 0.03);
+  addShadow(group, tex, 9.8, 11.4, 0, 0, 0.03);
 
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.45, 9.2), wallMat);
   plinth.position.y = 0.225;
@@ -637,11 +811,14 @@ export function buildStaffVilla(tex: CampusTextureLibrary): CampusBuildingHandle
   body.receiveShadow = true;
   group.add(body);
 
-  // Veranda roof overhang + timber pillars facing east toward courtyard
   const roof = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.44, 9.4), slateMat);
   roof.position.set(0.35, 4.24, 0);
   roof.castShadow = true;
   group.add(roof);
+
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 9.46), accentMat);
+  trim.position.set(4.46, 4.04, 0);
+  group.add(trim);
 
   [-3.2, -1.0, 1.0, 3.2].forEach((z) => {
     const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.6, 0.24), warmTimber);
@@ -650,12 +827,10 @@ export function buildStaffVilla(tex: CampusTextureLibrary): CampusBuildingHandle
     group.add(col);
   });
 
-  // East glass front & side windows
   const eastGlass = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.4, 5.4), glassMat);
   eastGlass.position.set(3.32, 2.1, 0);
   group.add(eastGlass);
 
-  // Skylight cupola dome
   const cupolaBase = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 0.72, 16), wallMat);
   cupolaBase.position.y = 4.78;
   cupolaBase.castShadow = true;
@@ -663,43 +838,41 @@ export function buildStaffVilla(tex: CampusTextureLibrary): CampusBuildingHandle
 
   const cupolaDome = new THREE.Mesh(
     new THREE.SphereGeometry(1.12, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshStandardMaterial({
-      color: 0x0f766e,
-      roughness: 0.35,
-      metalness: 0.5,
-    })
+    accentMat
   );
   cupolaDome.position.y = 5.1;
   cupolaDome.castShadow = true;
   group.add(cupolaDome);
 
-  const plaque = createPlaqueMesh(tex, 'STAFF & ADMIN', 'Faculty · Leaves', 4.4, 0.96);
+  const plaque = createFramedPlaque(tex, 'STAFF & ADMIN', 'Faculty · Leaves', 4.3, 0.88);
   plaque.rotation.y = Math.PI / 2;
-  plaque.position.set(4.52, 4.05, 0);
+  plaque.position.set(4.54, 4.54, 0);
   group.add(plaque);
 
-  const beacon = createBeaconCluster(0, 6.2, 0, 1.25);
-  group.add(beacon.group);
+  const halo = createMetricHalo(0, 6.75, 0, 1.25);
+  group.add(halo.haloGroup);
 
   const selectionRing = createSelectionRing(9.6, 10.6);
   group.add(selectionRing);
 
-  const proxyMesh = createProxyBox('staff_villa', 9.2, 7.2, 10.4, 3.6);
+  const proxyMesh = createProxyBox('staff_villa', 9.2, 7.6, 10.4, 3.8);
   group.add(proxyMesh);
 
   return {
     id: 'staff_villa',
     group,
-    beaconMat: beacon.beaconMat,
-    beaconRing: beacon.beaconRing,
-    beaconSpire: beacon.beaconSpire,
+    accentMats: [accentMat, halo.beaconMat],
+    beaconRing: halo.beaconRing,
     proxyMesh,
     selectionRing,
-    baseHeight: 6.2,
+    labelAnchor: new THREE.Vector3(-14.6, 7.9, 2.5),
+    cameraOffset: [16, 9, 10],
+    worldCenter: new THREE.Vector3(-14.6, 2.6, 2.5),
+    baseBeaconY: 6.75,
   };
 }
 
-/** Modern Accounts & Finance Atrium (east side). */
+/** Modern Accounts & Finance Atrium (east courtyard flank). */
 export function buildFinanceAtrium(tex: CampusTextureLibrary): CampusBuildingHandle {
   const group = new THREE.Group();
   group.name = 'finance_atrium';
@@ -710,8 +883,10 @@ export function buildFinanceAtrium(tex: CampusTextureLibrary): CampusBuildingHan
     roughness: 0.42,
     metalness: 0.52,
   });
-  const tealFinMat = new THREE.MeshStandardMaterial({
+  const accentMat = new THREE.MeshStandardMaterial({
     color: 0x0d9488,
+    emissive: 0x0d9488,
+    emissiveIntensity: 0.55,
     roughness: 0.28,
     metalness: 0.72,
   });
@@ -727,7 +902,7 @@ export function buildFinanceAtrium(tex: CampusTextureLibrary): CampusBuildingHan
     metalness: 0.28,
   });
 
-  addShadow(group, tex, 10.0, 11.4, 0.03);
+  addShadow(group, tex, 10.0, 11.4, 0, 0, 0.03);
 
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(8.0, 0.45, 9.4), stoneMat);
   plinth.position.y = 0.225;
@@ -740,7 +915,6 @@ export function buildFinanceAtrium(tex: CampusTextureLibrary): CampusBuildingHan
   glassCube.receiveShadow = true;
   group.add(glassCube);
 
-  // Corner piers
   [-3.25, 3.25].forEach((x) => {
     [-3.95, 3.95].forEach((z) => {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.35, 0.45), navyMat);
@@ -750,49 +924,48 @@ export function buildFinanceAtrium(tex: CampusTextureLibrary): CampusBuildingHan
     });
   });
 
-  // Cantilevered roof canopy facing west toward courtyard
   const roof = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.48, 9.6), navyMat);
   roof.position.set(-0.5, 4.75, 0);
   roof.castShadow = true;
   group.add(roof);
 
-  // Clerestory lantern box
-  const lantern = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.9, 5.4), tealFinMat);
+  const lantern = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.9, 5.4), accentMat);
   lantern.position.y = 5.42;
   lantern.castShadow = true;
   group.add(lantern);
 
-  // Vertical anodized teal solar fins along courtyard facade
   for (let i = -3; i <= 3; i += 1) {
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.0, 0.46), tealFinMat);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.0, 0.46), accentMat);
     fin.position.set(-3.45, 2.45, i * 1.05);
     fin.castShadow = true;
     group.add(fin);
   }
 
-  const plaque = createPlaqueMesh(tex, 'FINANCE ATRIUM', 'Fees · Accounts', 4.6, 0.98);
+  const plaque = createFramedPlaque(tex, 'FINANCE ATRIUM', 'Fees · Accounts', 4.5, 0.88);
   plaque.rotation.y = -Math.PI / 2;
-  plaque.position.set(-4.84, 4.68, 0);
+  plaque.position.set(-4.84, 4.86, 0);
   group.add(plaque);
 
-  const beacon = createBeaconCluster(0, 5.9, 0, 1.3);
-  group.add(beacon.group);
+  const halo = createMetricHalo(0, 6.65, 0, 1.3);
+  group.add(halo.haloGroup);
 
   const selectionRing = createSelectionRing(9.8, 10.6);
   group.add(selectionRing);
 
-  const proxyMesh = createProxyBox('finance_atrium', 9.4, 7.2, 10.4, 3.6);
+  const proxyMesh = createProxyBox('finance_atrium', 9.4, 7.6, 10.4, 3.8);
   group.add(proxyMesh);
 
   return {
     id: 'finance_atrium',
     group,
-    beaconMat: beacon.beaconMat,
-    beaconRing: beacon.beaconRing,
-    beaconSpire: beacon.beaconSpire,
+    accentMats: [accentMat, halo.beaconMat],
+    beaconRing: halo.beaconRing,
     proxyMesh,
     selectionRing,
-    baseHeight: 5.9,
+    labelAnchor: new THREE.Vector3(14.6, 7.9, 2.5),
+    cameraOffset: [-16, 9, 12],
+    worldCenter: new THREE.Vector3(14.6, 2.6, 2.5),
+    baseBeaconY: 6.65,
   };
 }
 
@@ -800,7 +973,7 @@ export function buildFinanceAtrium(tex: CampusTextureLibrary): CampusBuildingHan
 export function buildComplaintsLodge(tex: CampusTextureLibrary): CampusBuildingHandle {
   const group = new THREE.Group();
   group.name = 'complaints_lodge';
-  group.position.set(-8.6, 0, 13.6);
+  group.position.set(-9.6, 0, 13.6);
 
   const wallMat = new THREE.MeshStandardMaterial({
     map: tex.stoneColor,
@@ -808,10 +981,12 @@ export function buildComplaintsLodge(tex: CampusTextureLibrary): CampusBuildingH
     roughness: 0.85,
     metalness: 0.02,
   });
-  const terraMat = new THREE.MeshStandardMaterial({
-    color: 0xb45309,
-    roughness: 0.72,
-    metalness: 0.08,
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: 0xd97706,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.45,
+    roughness: 0.65,
+    metalness: 0.14,
   });
   const slateMat = new THREE.MeshStandardMaterial({
     color: 0x1e293b,
@@ -824,7 +999,7 @@ export function buildComplaintsLodge(tex: CampusTextureLibrary): CampusBuildingH
     metalness: 0.2,
   });
 
-  addShadow(group, tex, 7.8, 6.2, 0.03);
+  addShadow(group, tex, 7.8, 6.2, 0, 0, 0.03);
 
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.36, 4.8), wallMat);
   plinth.position.y = 0.18;
@@ -842,7 +1017,7 @@ export function buildComplaintsLodge(tex: CampusTextureLibrary): CampusBuildingH
   roof.castShadow = true;
   group.add(roof);
 
-  const accentBand = new THREE.Mesh(new THREE.BoxGeometry(6.86, 0.16, 0.16), terraMat);
+  const accentBand = new THREE.Mesh(new THREE.BoxGeometry(6.88, 0.16, 0.16), accentMat);
   accentBand.position.set(0, 3.08, 2.62);
   group.add(accentBand);
 
@@ -850,32 +1025,35 @@ export function buildComplaintsLodge(tex: CampusTextureLibrary): CampusBuildingH
   frontGlass.position.set(0, 1.65, 2.08);
   group.add(frontGlass);
 
-  const plaque = createPlaqueMesh(tex, 'PARENT HELPDESK', 'Queries · Support', 4.1, 0.88);
-  plaque.position.set(0, 3.45, 2.66);
+  // Clean sign mounted neatly on roof parapet above the fascia
+  const plaque = createFramedPlaque(tex, 'PARENT HELPDESK', 'Queries · Support', 4.1, 0.84);
+  plaque.position.set(0, 3.88, 2.38);
   group.add(plaque);
 
-  const beacon = createBeaconCluster(0, 3.45, 0, 1.05);
-  group.add(beacon.group);
+  const halo = createMetricHalo(0, 4.6, 0, 1.05);
+  group.add(halo.haloGroup);
 
   const selectionRing = createSelectionRing(7.4, 6.2);
   group.add(selectionRing);
 
-  const proxyMesh = createProxyBox('complaints_lodge', 7.2, 5.2, 5.8, 2.6);
+  const proxyMesh = createProxyBox('complaints_lodge', 7.2, 5.6, 5.8, 2.8);
   group.add(proxyMesh);
 
   return {
     id: 'complaints_lodge',
     group,
-    beaconMat: beacon.beaconMat,
-    beaconRing: beacon.beaconRing,
-    beaconSpire: beacon.beaconSpire,
+    accentMats: [accentMat, halo.beaconMat],
+    beaconRing: halo.beaconRing,
     proxyMesh,
     selectionRing,
-    baseHeight: 3.45,
+    labelAnchor: new THREE.Vector3(-9.6, 5.8, 13.6),
+    cameraOffset: [10, 7, 13],
+    worldCenter: new THREE.Vector3(-9.6, 2.1, 13.6),
+    baseBeaconY: 4.6,
   };
 }
 
-/** Main curved entrance gate arch with stone piers and lanterns. */
+/** Main curved entrance gate arch with stone piers, lanterns, and strut-mounted plaque. */
 export function buildEntryGateArch(tex: CampusTextureLibrary, title: string): THREE.Group {
   const g = new THREE.Group();
   g.name = 'entry_gate';
@@ -900,8 +1078,7 @@ export function buildEntryGateArch(tex: CampusTextureLibrary, title: string): TH
   });
 
   [-5.2, 5.2].forEach((x) => {
-    const sh = addShadow(g, tex, 2.2, 2.2, 0.03);
-    sh.position.x = x;
+    addShadow(g, tex, 2.2, 2.2, x, 0, 0.03);
     const pier = new THREE.Mesh(new THREE.BoxGeometry(1.3, 4.1, 1.3), stoneMat);
     pier.position.set(x, 2.05, 0);
     pier.castShadow = true;
@@ -924,40 +1101,32 @@ export function buildEntryGateArch(tex: CampusTextureLibrary, title: string): TH
     new THREE.Vector3(2.6, 5.45, 0),
     new THREE.Vector3(5.2, 3.6, 0),
   ]);
-  const arch = new THREE.Mesh(new THREE.TubeGeometry(archCurve, 32, 0.2, 12, false), metalMat);
+  const arch = new THREE.Mesh(new THREE.TubeGeometry(archCurve, 36, 0.2, 12, false), metalMat);
   arch.castShadow = true;
   g.add(arch);
 
-  const plaque = createPlaqueMesh(tex, title, 'Main Campus Gate', 5.2, 1.0);
-  plaque.position.set(0, 5.8, 0.22);
+  [-1.7, 1.7].forEach((sx) => {
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.65, 8), metalMat);
+    strut.position.set(sx, 5.9, 0);
+    g.add(strut);
+  });
+
+  const plaque = createFramedPlaque(tex, title, 'Main Campus Gate', 5.4, 0.96);
+  plaque.position.set(0, 6.45, 0);
   g.add(plaque);
 
   return g;
 }
 
+/** Spacious symmetrical placement guaranteeing zero overlap with Main Block, Staff, or Finance. */
 export function getClassPavilionPosition(index: number, total: number): [number, number, number] {
-  // Position cleanly in two balanced wing rows framing the central plaza
-  if (total <= 4) {
-    const offsets: Array<[number, number]> = [
-      [-14.6, -5.6],
-      [14.6, -5.6],
-      [-14.6, -12.6],
-      [14.6, -12.6],
-    ];
-    const [x, z] = offsets[index] || [0, -18];
-    return [x, 0, z];
-  }
-  const perRow = Math.ceil(total / 2);
-  const row = index < perRow ? 0 : 1;
-  const col = row === 0 ? index : index - perRow;
-  if (row === 0) {
-    const spacing = 6.8;
-    const z = -10.8 + (col - (perRow - 1) / 2) * spacing;
-    return [-19.4, 0, z];
-  }
-  const spacing = 6.8;
-  const z = -10.8 + (col - (perRow - 1) / 2) * spacing;
-  return [19.4, 0, z];
+  const perSide = Math.ceil(total / 2);
+  const side = index < perSide ? 0 : 1; // 0 = west row, 1 = east row
+  const rowIdx = side === 0 ? index : index - perSide;
+  const countOnSide = side === 0 ? perSide : total - perSide;
+  const spacing = Math.min(7.2, 17.5 / Math.max(1, countOnSide - 1 || 1));
+  const z = -11.4 + (rowIdx - (countOnSide - 1) / 2) * (countOnSide === 1 ? 0 : spacing);
+  return [side === 0 ? -19.5 : 19.5, 0, z];
 }
 
 /** Architectural Class Wing Pavilion representing one live Firestore class. */
@@ -990,15 +1159,17 @@ export function buildClassPavilion(
   const glassMat = new THREE.MeshStandardMaterial({
     map: tex.windowColor,
     roughness: 0.1,
-    metalness: 0.2,
+    metalness: 0.22,
   });
   const accentMat = new THREE.MeshStandardMaterial({
     color: 0x0d9488,
+    emissive: 0x0d9488,
+    emissiveIntensity: 0.5,
     roughness: 0.36,
     metalness: 0.55,
   });
 
-  addShadow(group, tex, 6.2, 6.2, 0.03);
+  addShadow(group, tex, 6.2, 6.2, 0, 0, 0.03);
 
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.34, 4.8), wallMat);
   plinth.position.y = 0.17;
@@ -1016,7 +1187,6 @@ export function buildClassPavilion(
   roof.castShadow = true;
   group.add(roof);
 
-  // Louver overhang & window facing courtyard
   const awning = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 3.6), accentMat);
   awning.position.set(2.35, 2.58, 0);
   awning.castShadow = true;
@@ -1026,64 +1196,52 @@ export function buildClassPavilion(
   glass.position.set(2.07, 1.65, 0);
   group.add(glass);
 
-  const plaque = createPlaqueMesh(tex, title, subtitle, 3.4, 0.8);
+  // Clean non-clipping rooftop fascia plaque
+  const plaque = createFramedPlaque(tex, title, subtitle, 3.6, 0.78);
   plaque.rotation.y = Math.PI / 2;
-  plaque.position.set(2.5, 3.26, 0);
+  plaque.position.set(2.44, 3.82, 0);
   group.add(plaque);
 
-  const beacon = createBeaconCluster(0, 3.42, 0, 0.92);
-  group.add(beacon.group);
+  const halo = createMetricHalo(0, 4.55, 0, 0.92);
+  group.add(halo.haloGroup);
 
   const selectionRing = createSelectionRing(5.8, 5.8);
   group.add(selectionRing);
 
-  const proxyMesh = createProxyBox(id, 5.2, 5.0, 5.4, 2.5);
+  const proxyMesh = createProxyBox(id, 5.4, 5.4, 5.4, 2.7);
   group.add(proxyMesh);
 
+  const camDirX = faceRight ? 1 : -1;
   return {
     id,
     group,
-    beaconMat: beacon.beaconMat,
-    beaconRing: beacon.beaconRing,
-    beaconSpire: beacon.beaconSpire,
+    accentMats: [accentMat, halo.beaconMat],
+    beaconRing: halo.beaconRing,
     proxyMesh,
     selectionRing,
-    baseHeight: 3.42,
+    labelAnchor: new THREE.Vector3(position[0], 5.6, position[2]),
+    cameraOffset: [camDirX * 13, 8, 9],
+    worldCenter: new THREE.Vector3(position[0], 2.0, position[2]),
+    baseBeaconY: 4.55,
   };
 }
 
-/** Composite miniature school bus parked along the access drive. */
+/** Composite miniature school bus. */
 export function buildSchoolBus(tex: CampusTextureLibrary, x: number, z: number, rotY = 0): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, 0.05, z);
   g.rotation.y = rotY;
 
-  addShadow(g, tex, 5.2, 2.3, 0.02);
+  addShadow(g, tex, 5.2, 2.3, 0, 0, 0.02);
 
-  const yellowMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
-    roughness: 0.34,
-    metalness: 0.25,
-  });
-  const navyMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
-    roughness: 0.45,
-    metalness: 0.35,
-  });
-  const tireMat = new THREE.MeshStandardMaterial({
-    color: 0x111827,
-    roughness: 0.92,
-    metalness: 0.05,
-  });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x1e3a5f,
-    roughness: 0.08,
-    metalness: 0.45,
-  });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.34, metalness: 0.25 });
+  const navyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.35 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.92, metalness: 0.05 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.08, metalness: 0.45 });
   const lightMat = new THREE.MeshStandardMaterial({
     color: 0xfef9c3,
     emissive: 0xfef08a,
-    emissiveIntensity: 0.7,
+    emissiveIntensity: 0.75,
     roughness: 0.2,
   });
 
@@ -1100,7 +1258,10 @@ export function buildSchoolBus(tex: CampusTextureLibrary, x: number, z: number, 
   windows.position.set(0.08, 1.32, 0);
   g.add(windows);
 
-  const ac = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.78), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 }));
+  const ac = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 0.18, 0.78),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 })
+  );
   ac.position.set(-0.2, 1.82, 0);
   g.add(ac);
 
@@ -1123,16 +1284,15 @@ export function buildSchoolBus(tex: CampusTextureLibrary, x: number, z: number, 
   return g;
 }
 
-/** Instanced multi-part trees and avenue lamp posts for rich scale at low draw cost. */
+/** Instanced multi-part trees & avenue lamps positioned cleanly outside every building & court. */
 export function buildInstancedTreesAndLamps(scene: THREE.Scene): void {
   const treeCoords: Array<[number, number]> = [
-    [-24, -18], [-19, -19], [-12, -19.5], [12, -19.5], [19, -19], [24, -18],
-    [-24.5, -10], [-25, 0], [-24.5, 9], [-24.5, 16],
-    [24.5, -10], [25, 0], [24.5, 9], [24.5, 16],
-    [-16, 16.5], [-19.5, 16.5], [16, 16.5], [19.5, 16.5],
-    [8.2, 12.8], [11.2, 14.4], [12.8, 10.6],
-    [-34, -26], [-28, -32], [28, -30], [36, -24], [-36, 8], [36, 6],
-    [-33, 28], [33, 28], [0, -32], [-14, -30], [16, -29],
+    [-25.5, -19.5], [-19, -20], [-12, -20.2], [12, -20.2], [19, -20], [25.5, -19.5],
+    [-25.8, -11], [-26, -1], [-25.8, 9], [-25.6, 16.5],
+    [25.8, -11], [26, -1], [25.8, 9], [25.6, 16.5],
+    [-16.5, 16.6], [-21.0, 16.6], [19.8, 16.8], [22.8, 16.8],
+    [-36, -26], [-28, -34], [28, -32], [38, -24], [-38, 10], [38, 8],
+    [-35, 31], [35, 31], [0, -34], [-14, -32], [16, -31],
   ];
 
   const count = treeCoords.length;
@@ -1161,7 +1321,7 @@ export function buildInstancedTreesAndLamps(scene: THREE.Scene): void {
   const greens = [0x3b6e44, 0x457b4a, 0x2e5e38, 0x4d8452, 0x3f7545];
 
   treeCoords.forEach(([x, z], i) => {
-    const scale = 0.85 + ((i * 37) % 30) / 100; // ±15% natural jitter
+    const scale = 0.85 + ((i * 37) % 30) / 100;
     dummy.position.set(x, 0, z);
     dummy.rotation.set(0, ((i * 73) % 360) * (Math.PI / 180), 0);
     dummy.scale.set(scale, scale, scale);
@@ -1189,10 +1349,10 @@ export function buildInstancedTreesAndLamps(scene: THREE.Scene): void {
 
   // Avenue Lamp Posts
   const lampCoords: Array<[number, number]> = [
-    [-2.4, 15.5], [2.4, 15.5],
-    [-2.4, 9.8], [2.4, 9.8],
-    [-9.5, 4.6], [9.5, 4.6],
-    [-9.5, -2.6], [9.5, -2.6],
+    [-2.5, 15.6], [2.5, 15.6],
+    [-2.5, 9.8], [2.5, 9.8],
+    [-9.5, 4.4], [9.5, 4.4],
+    [-9.5, -3.2], [9.5, -3.2],
   ];
   const poleGeo = new THREE.CylinderGeometry(0.055, 0.09, 2.8, 8);
   poleGeo.translate(0, 1.4, 0);

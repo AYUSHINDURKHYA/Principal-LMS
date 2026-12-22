@@ -18,7 +18,16 @@ import { useToast } from '../components/Toast';
 import { Modal } from '../components/Modal';
 import { SlideOverDrawer } from '../components/SlideOverDrawer';
 import { CsvImportModal, type CsvValidatedRow } from '../components/CsvImportModal';
-import { AnimatedTabs, ModuleSkeleton } from '../components/ui/VisualKit';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { AnimatedTabs, ModernChartTooltip, ModuleSkeleton } from '../components/ui/VisualKit';
 import {
   createAuditLog,
   createEntitiesBatch,
@@ -1138,6 +1147,80 @@ export const StaffManagementPage: React.FC = () => {
               </button>
             )}
           </div>
+
+          {/* Teacher Workload & Substitution Fairness Panel */}
+          {(() => {
+            const teachers = data.staff.filter((s) => s.category === 'teaching' && s.status !== 'inactive');
+            if (teachers.length === 0) return null;
+            const loadData = teachers
+              .map((t) => {
+                const covers = data.substituteAssignments.filter(
+                  (a) => a.substituteStaffId === t.id && a.status !== 'cancelled'
+                ).length;
+                const leaves = data.leaveRequests.filter(
+                  (l) => l.staffId === t.id && l.status === 'approved'
+                ).length;
+                return {
+                  name: t.name.split(' ')[0],
+                  fullName: t.name,
+                  covers,
+                  leaves,
+                };
+              })
+              .sort((a, b) => b.covers - a.covers);
+            const totalCovers = loadData.reduce((s, r) => s + r.covers, 0);
+            const avgCovers = loadData.length > 0 ? totalCovers / loadData.length : 0;
+            const maxCovers = loadData[0]?.covers || 0;
+            const minCovers = loadData[loadData.length - 1]?.covers || 0;
+            const spread = maxCovers - minCovers;
+            const fairLabel =
+              totalCovers === 0
+                ? 'No assignments yet'
+                : spread <= 1
+                ? 'Well Balanced'
+                : spread === 2
+                ? 'Slight Imbalance'
+                : 'Needs Rebalancing';
+            const fairClass =
+              totalCovers === 0
+                ? 'bg-slate-100 text-slate-600 border-slate-200'
+                : spread <= 1
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : spread === 2
+                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                : 'bg-red-50 text-red-700 border-red-200';
+            return (
+              <div className="p-4 border-b border-slate-200 bg-slate-50/50 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-semibold text-slate-900">
+                      Teacher Workload &amp; Substitution Fairness
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Avg {avgCovers.toFixed(1)} covers/teacher · Range {minCovers}–{maxCovers}
+                    </p>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${fairClass}`}>
+                    {fairLabel}
+                  </span>
+                </div>
+                {totalCovers > 0 && (
+                  <div className="h-44">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={loadData.slice(0, 10)}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                        <Tooltip content={<ModernChartTooltip />} />
+                        <Bar dataKey="covers" name="Sub Covers" fill="#0f766e" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="leaves" name="Approved Leaves" fill="#f59e0b" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {data.substituteAssignments.length === 0 ? (
             <div className="p-10 text-center text-sm text-slate-500">

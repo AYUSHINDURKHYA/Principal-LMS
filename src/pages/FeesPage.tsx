@@ -53,6 +53,7 @@ import { getEffectiveFeeStatus, getFeeBalance } from '../utils/analytics';
 import { planBulkFeeLedgers } from '../utils/feeLedgerPlanner';
 import {
   addDaysISO,
+  daysBetween,
   downloadCSV,
   formatDisplayDate,
   formatINR,
@@ -86,6 +87,7 @@ export const FeesPage: React.FC = () => {
     (searchParams.get('status') as FeePaymentStatus) || 'all'
   );
   const [classFilter, setClassFilter] = useState(() => searchParams.get('classId') || 'all');
+  const [agingFilter, setAgingFilter] = useState<'all' | 'current' | '1-15' | '16-30' | '30+'>('all');
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -199,6 +201,35 @@ export const FeesPage: React.FC = () => {
     return { grossExpected, concessions, netExpected, collected, outstanding, overdueCount, pct };
   }, [data.feePayments, classFilter, today]);
 
+  const agingBuckets = useMemo(() => {
+    const relevant = data.feePayments.filter((f) => classFilter === 'all' || f.classId === classFilter);
+    const buckets = {
+      current: { count: 0, amount: 0 },
+      '1-15': { count: 0, amount: 0 },
+      '16-30': { count: 0, amount: 0 },
+      '30+': { count: 0, amount: 0 },
+    };
+    relevant.forEach((f) => {
+      const bal = getFeeBalance(f);
+      if (bal <= 0) return;
+      const daysOver = daysBetween(f.dueDate, today);
+      if (daysOver <= 0) {
+        buckets.current.count += 1;
+        buckets.current.amount += bal;
+      } else if (daysOver <= 15) {
+        buckets['1-15'].count += 1;
+        buckets['1-15'].amount += bal;
+      } else if (daysOver <= 30) {
+        buckets['16-30'].count += 1;
+        buckets['16-30'].amount += bal;
+      } else {
+        buckets['30+'].count += 1;
+        buckets['30+'].amount += bal;
+      }
+    });
+    return buckets;
+  }, [data.feePayments, classFilter, today]);
+
   const filteredLedgers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return data.feePayments
@@ -207,6 +238,15 @@ export const FeesPage: React.FC = () => {
         if (classFilter !== 'all' && f.classId !== classFilter) return false;
         const effectiveStatus = getEffectiveFeeStatus(f, today);
         if (statusFilter !== 'all' && effectiveStatus !== statusFilter) return false;
+        if (agingFilter !== 'all') {
+          const bal = getFeeBalance(f);
+          if (bal <= 0) return false;
+          const daysOver = daysBetween(f.dueDate, today);
+          if (agingFilter === 'current' && daysOver > 0) return false;
+          if (agingFilter === '1-15' && (daysOver <= 0 || daysOver > 15)) return false;
+          if (agingFilter === '16-30' && (daysOver <= 15 || daysOver > 30)) return false;
+          if (agingFilter === '30+' && daysOver <= 30) return false;
+        }
         if (
           q &&
           !f.studentName.toLowerCase().includes(q) &&
@@ -220,7 +260,7 @@ export const FeesPage: React.FC = () => {
         const order: Record<FeePaymentStatus, number> = { overdue: 0, pending: 1, partial: 2, paid: 3 };
         return order[getEffectiveFeeStatus(a, today)] - order[getEffectiveFeeStatus(b, today)];
       });
-  }, [data.feePayments, focusedStudentId, classFilter, statusFilter, search, today]);
+  }, [data.feePayments, focusedStudentId, classFilter, statusFilter, agingFilter, search, today]);
 
   const classSummaryRows = useMemo(() => {
     return data.classes.map((cls) => {
@@ -801,6 +841,48 @@ export const FeesPage: React.FC = () => {
         </StaggerItem>
       </StaggerGrid>
 
+      {/* Interactive Fee Aging Buckets */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {(
+          [
+            { key: 'current', label: 'Current / Due Soon', tone: 'text-sky-700 border-sky-200 bg-sky-50/70' },
+            { key: '1-15', label: '1–15d Overdue', tone: 'text-amber-700 border-amber-200 bg-amber-50/70' },
+            { key: '16-30', label: '16–30d Overdue', tone: 'text-orange-700 border-orange-200 bg-orange-50/70' },
+            { key: '30+', label: '30+d Overdue', tone: 'text-red-700 border-red-200 bg-red-50/70' },
+          ] as const
+        ).map((b) => {
+          const active = agingFilter === b.key;
+          const bucket = agingBuckets[b.key];
+          return (
+            <button
+              key={b.key}
+              type="button"
+              onClick={() => {
+                setActiveTab('ledgers');
+                setAgingFilter((prev) => (prev === b.key ? 'all' : b.key));
+              }}
+              className={`text-left rounded-2xl p-3.5 border transition-all cursor-pointer ${
+                active
+                  ? `${b.tone} ring-2 ring-teal-600/30 shadow-sm`
+                  : 'surface-card hover:border-slate-300'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-[11px] font-semibold ${active ? '' : 'text-slate-600'}`}>
+                  {b.label}
+                </span>
+                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-white/80 text-slate-700 border border-slate-200">
+                  {bucket.count}
+                </span>
+              </div>
+              <div className={`mt-1.5 text-sm font-bold font-mono tabular-nums ${active ? '' : 'text-slate-900'}`}>
+                {formatINR(bucket.amount)}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Sub-Tabs */}
       <div className="surface-card rounded-2xl p-1.5 flex flex-wrap items-center justify-between gap-2">
         <AnimatedTabs
@@ -1038,6 +1120,24 @@ export const FeesPage: React.FC = () => {
                           >
                             <Receipt className="w-3 h-3" /> Receipts ({f.transactions?.length || 0})
                           </button>
+                          {f.transactions && f.transactions.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadFeeReceiptPDF({
+                                  school: activeSchool,
+                                  payment: f,
+                                  transaction: f.transactions[f.transactions.length - 1],
+                                  className: classMap.get(f.classId) || 'Class',
+                                  sectionName: f.sectionId ? sectionMap.get(f.sectionId) || '' : '',
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded cursor-pointer"
+                              title="Download latest Fee Receipt PDF"
+                            >
+                              <Download className="w-3 h-3" /> PDF
+                            </button>
+                          )}
                           {balance > 0 && (
                             <>
                               <button

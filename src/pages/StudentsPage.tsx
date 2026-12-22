@@ -17,6 +17,8 @@ import {
   UserPlus,
 } from 'lucide-react';
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -49,7 +51,7 @@ import type {
   StudentAttentionFlag,
   StudentFollowUp,
 } from '../types/models';
-import { downloadCSV, formatDisplayDate, todayISO } from '../utils/formatters';
+import { addDaysISO, downloadCSV, formatDisplayDate, todayISO } from '../utils/formatters';
 import { findCellValue } from '../utils/csvParser';
 import { buildStudentSupportTemplates, type ParentMessageDraft } from '../utils/messageTemplates';
 import { downloadExecutiveReportPDF, downloadStudentReportCardPDF } from '../utils/pdfGenerator';
@@ -1726,6 +1728,101 @@ export const StudentsPage: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* 30-Day Attendance Calendar Heatmap */}
+            {(() => {
+              const today = todayISO();
+              const statusByDate = new Map(
+                data.attendance
+                  .filter((a) => a.entityType === 'student' && a.entityId === profileStudent.id)
+                  .map((a) => [a.date, a.status])
+              );
+              const days = Array.from({ length: 30 }, (_, i) => {
+                const date = addDaysISO(today, -(29 - i));
+                return { date, status: statusByDate.get(date) || 'none' };
+              });
+              const toneClass: Record<string, string> = {
+                present: 'bg-emerald-500 text-white',
+                late: 'bg-amber-400 text-slate-900',
+                half_day: 'bg-sky-500 text-white',
+                absent: 'bg-red-500 text-white',
+                none: 'bg-slate-100 text-slate-400 border border-slate-200',
+              };
+              const shortLabel: Record<string, string> = {
+                present: 'P',
+                late: 'L',
+                half_day: 'H',
+                absent: 'A',
+                none: '',
+              };
+              return (
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <h3 className="font-semibold text-slate-900">Last 30 Days Attendance Heatmap</h3>
+                    <div className="flex items-center gap-2.5 text-[10px] text-slate-500">
+                      <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />Present</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-amber-400" />Late</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-red-500" />Absent</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-slate-200" />Unmarked</span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-6 sm:grid-cols-10 gap-1">
+                    {days.map((d) => (
+                      <div
+                        key={d.date}
+                        title={`${formatDisplayDate(d.date)} · ${d.status === 'none' ? 'Not marked' : d.status.replace('_', ' ')}`}
+                        className={`h-6 rounded flex items-center justify-center text-[10px] font-bold ${toneClass[d.status]}`}
+                      >
+                        {shortLabel[d.status] || d.date.slice(8)}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Exam-over-Exam Trend Chart */}
+            {(() => {
+              const stuResults = data.academicResults.filter(
+                (r) => r.studentId === profileStudent.id && r.maxMarks > 0
+              );
+              const byExam = new Map<string, { examName: string; sumPct: number; count: number }>();
+              stuResults.forEach((r) => {
+                const entry = byExam.get(r.examId) || { examName: r.examName, sumPct: 0, count: 0 };
+                entry.sumPct += (r.marksObtained / r.maxMarks) * 100;
+                entry.count += 1;
+                byExam.set(r.examId, entry);
+              });
+              const trendData = Array.from(byExam.values()).map((e) => ({
+                exam: e.examName.length > 14 ? `${e.examName.slice(0, 13)}…` : e.examName,
+                avg: Math.round(e.sumPct / e.count),
+              }));
+              if (trendData.length === 0) return null;
+              return (
+                <div>
+                  <h3 className="font-semibold text-slate-900 mb-2">Assessment Progress Trend (%)</h3>
+                  <div className="h-44 border border-slate-200 rounded-lg p-3 bg-slate-50/50">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={trendData}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="exam" tick={{ fontSize: 10 }} />
+                        <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} unit="%" />
+                        <Tooltip content={<ModernChartTooltip />} />
+                        <Area
+                          type="monotone"
+                          dataKey="avg"
+                          name="Average Score"
+                          stroke="#0f766e"
+                          fill="#14b8a6"
+                          fillOpacity={0.22}
+                          strokeWidth={2}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div>
               <h3 className="font-semibold text-slate-900 mb-2">Examination Marks History</h3>

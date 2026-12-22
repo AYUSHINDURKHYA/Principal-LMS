@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -8,12 +8,17 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronUp,
+  Crosshair,
   Eye,
   EyeOff,
+  ListFilter,
   Lock,
   Moon,
+  RotateCcw,
   Sun,
   Sunrise,
+  Tag,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSchoolData } from '../context/SchoolDataContext';
@@ -30,22 +35,24 @@ import {
   buildCampusGrounds,
   buildCentralFountain,
   buildClassPavilion,
+  buildClouds,
   buildComplaintsLodge,
   buildEntryGateArch,
   buildFinanceAtrium,
   buildInstancedTreesAndLamps,
   buildMainAcademicBlock,
   buildSchoolBus,
+  buildSkyDome,
   buildStaffVilla,
   getClassPavilionPosition,
   type AnimatedCampusParts,
   type CampusBuildingHandle,
 } from '../three/campusModels';
-import { createCampusTextures } from '../three/campusTextures';
+import { createCampusTextures, type CampusTextureLibrary } from '../three/campusTextures';
 
 interface TimePalette {
-  sky: number;
-  fogDensity: number;
+  topSky: number;
+  horizonSky: number;
   sunPos: [number, number, number];
   sunColor: number;
   sunIntensity: number;
@@ -53,45 +60,49 @@ interface TimePalette {
   hemiGround: number;
   hemiIntensity: number;
   rimIntensity: number;
+  fogDensity: number;
   exposure: number;
 }
 
 const TIME_PALETTES: Record<CampusTimeOfDay, TimePalette> = {
   morning: {
-    sky: 0xcbe0f2,
-    fogDensity: 0.0085,
-    sunPos: [28, 22, 20],
+    topSky: 0x5696d1,
+    horizonSky: 0xd8e8f5,
+    sunPos: [30, 22, 22],
     sunColor: 0xfff1dc,
     sunIntensity: 2.35,
     hemiSky: 0xdbeafe,
     hemiGround: 0x4d6b4c,
     hemiIntensity: 1.15,
     rimIntensity: 0.55,
+    fogDensity: 0.0068,
     exposure: 1.08,
   },
   noon: {
-    sky: 0xbdd8f0,
-    fogDensity: 0.0072,
-    sunPos: [16, 38, 14],
+    topSky: 0x3b82c4,
+    horizonSky: 0xcbe2f4,
+    sunPos: [16, 40, 14],
     sunColor: 0xffffff,
     sunIntensity: 2.65,
     hemiSky: 0xe0f2fe,
     hemiGround: 0x527350,
     hemiIntensity: 1.25,
-    rimIntensity: 0.5,
-    exposure: 1.05,
+    rimIntensity: 0.48,
+    fogDensity: 0.0058,
+    exposure: 1.04,
   },
   golden: {
-    sky: 0xeec49c,
-    fogDensity: 0.0096,
-    sunPos: [-32, 11, 22],
-    sunColor: 0xffc68a,
+    topSky: 0x4a5582,
+    horizonSky: 0xf4bd90,
+    sunPos: [-36, 12, 24],
+    sunColor: 0xffc082,
     sunIntensity: 2.55,
     hemiSky: 0xfde6c4,
-    hemiGround: 0x475548,
-    hemiIntensity: 0.95,
+    hemiGround: 0x434d44,
+    hemiIntensity: 0.92,
     rimIntensity: 0.72,
-    exposure: 1.12,
+    fogDensity: 0.0076,
+    exposure: 1.1,
   },
 };
 
@@ -107,7 +118,9 @@ const _color = new THREE.Color();
 const _targetColor = new THREE.Color();
 const _camGoalPos = new THREE.Vector3();
 const _camGoalTarget = new THREE.Vector3();
+const _sunDir = new THREE.Vector3();
 const _ndc = new THREE.Vector2();
+const _proj = new THREE.Vector3();
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -144,6 +157,13 @@ function statusPillClass(status: CampusNodeMetric['status']): string {
   return 'bg-rose-500/20 text-rose-200 border-rose-400/35';
 }
 
+function statusDotHex(score: number, lens: CampusLens): string {
+  if (lens === 'overview') return '#14b8a6';
+  if (score >= 0.78) return '#10b981';
+  if (score >= 0.55) return '#f59e0b';
+  return '#ef4444';
+}
+
 function canRoleOpenRoute(role: string | undefined, route: string): boolean {
   if (!role) return false;
   if (route.startsWith('/fees')) {
@@ -164,11 +184,21 @@ export const Campus3DPage: React.FC = () => {
   const { data, studentFlags } = useSchoolData();
 
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const labelRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const texRef = useRef<CampusTextureLibrary | null>(null);
+  const classGroupRef = useRef<THREE.Group | null>(null);
+  const staticHandlesRef = useRef<CampusBuildingHandle[]>([]);
+  const classHandlesRef = useRef<CampusBuildingHandle[]>([]);
+  const handleMapRef = useRef<Map<string, CampusBuildingHandle>>(new Map());
+  const proxyMeshesRef = useRef<THREE.Mesh[]>([]);
+
   const [lens, setLens] = useState<CampusLens>('overview');
   const [timeOfDay, setTimeOfDay] = useState<CampusTimeOfDay>('morning');
-  const [activePreset, setActivePreset] = useState<CampusCameraPresetId>('aerial');
+  const [activePreset, setActivePreset] = useState<CampusCameraPresetId | null>('aerial');
   const [selectedId, setSelectedId] = useState<string>('main_block');
   const [hoveredTitle, setHoveredTitle] = useState<string | null>(null);
+  const [showLabels, setShowLabels] = useState<boolean>(true);
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [dockExpanded, setDockExpanded] = useState<boolean>(true);
   const [zenHidden, setZenHidden] = useState<boolean>(false);
   const [webglError, setWebglError] = useState<string | null>(null);
@@ -178,21 +208,28 @@ export const Campus3DPage: React.FC = () => {
     [data, studentFlags, activeSchool]
   );
 
-  // Signature string so dynamic class pavilions rebuild only when class list changes
+  // Key that changes only when the live class list structurally changes
   const classesKey = useMemo(
     () =>
       data.classes
         .slice(0, 8)
         .map((c) => `${c.id}:${c.name}`)
-        .join('|') + `::${activeSchool?.name || ''}`,
-    [data.classes, activeSchool?.name]
+        .join('|'),
+    [data.classes]
   );
 
   const lensRef = useRef(lens);
   const timeRef = useRef(timeOfDay);
   const selectedIdRef = useRef(selectedId);
+  const showLabelsRef = useRef(showLabels);
+  const zenHiddenRef = useRef(zenHidden);
   const snapshotRef = useRef(snapshot);
-  const presetGoalRef = useRef<{ active: boolean; pos: [number, number, number]; target: [number, number, number] }>({
+  const schoolNameRef = useRef(activeSchool?.name || 'School Campus');
+  const presetGoalRef = useRef<{
+    active: boolean;
+    pos: [number, number, number];
+    target: [number, number, number];
+  }>({
     active: false,
     pos: CAMERA_PRESETS[0].position,
     target: CAMERA_PRESETS[0].target,
@@ -208,25 +245,35 @@ export const Campus3DPage: React.FC = () => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
   useEffect(() => {
+    showLabelsRef.current = showLabels;
+  }, [showLabels]);
+  useEffect(() => {
+    zenHiddenRef.current = zenHidden;
+  }, [zenHidden]);
+  useEffect(() => {
     snapshotRef.current = snapshot;
   }, [snapshot]);
-
-  // Keyboard shortcut: H toggles Zen mode (hides dock & overlays)
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key.toLowerCase() === 'h') {
-        setZenHidden((prev) => !prev);
-      }
-      if (e.key === 'Escape') {
-        setZenHidden(false);
-      }
+    schoolNameRef.current = activeSchool?.name || 'School Campus';
+  }, [activeSchool?.name]);
+
+  const focusBuilding = useCallback((id: string) => {
+    setSelectedId(id);
+    setActivePreset(null);
+    const h = handleMapRef.current.get(id);
+    if (!h) return;
+    presetGoalRef.current = {
+      active: true,
+      pos: [
+        h.worldCenter.x + h.cameraOffset[0],
+        h.worldCenter.y + h.cameraOffset[1],
+        h.worldCenter.z + h.cameraOffset[2],
+      ],
+      target: [h.worldCenter.x, h.worldCenter.y, h.worldCenter.z],
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const handleSelectPreset = (presetId: CampusCameraPresetId) => {
+  const handleSelectPreset = useCallback((presetId: CampusCameraPresetId) => {
     const found = CAMERA_PRESETS.find((p) => p.id === presetId);
     if (!found) return;
     setActivePreset(presetId);
@@ -235,8 +282,23 @@ export const Campus3DPage: React.FC = () => {
       pos: found.position,
       target: found.target,
     };
-  };
+  }, []);
 
+  // Keyboard shortcuts: H = Zen mode, R = Reset aerial view, Esc = Exit Zen
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const k = e.key.toLowerCase();
+      if (k === 'h') setZenHidden((prev) => !prev);
+      else if (k === 'r') handleSelectPreset('aerial');
+      else if (k === 'l') setShowLabels((prev) => !prev);
+      else if (e.key === 'Escape') setZenHidden(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handleSelectPreset]);
+
+  // Mount Three.js WebGL scene EXACTLY ONCE (never flashes or recreates context on data updates)
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -265,11 +327,18 @@ export const Campus3DPage: React.FC = () => {
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const initialPalette = TIME_PALETTES[timeRef.current];
-    scene.background = new THREE.Color(initialPalette.sky);
-    scene.fog = new THREE.FogExp2(initialPalette.sky, initialPalette.fogDensity);
+    const initPal = TIME_PALETTES[timeRef.current];
+    scene.fog = new THREE.FogExp2(initPal.horizonSky, initPal.fogDensity);
 
-    // Environment IBL (identical across devices for faithful metallic/glass shading)
+    // Procedural Gradient Sky Dome with Sun Disc
+    const sky = buildSkyDome();
+    sky.uniforms.uTopColor.value.setHex(initPal.topSky);
+    sky.uniforms.uHorizonColor.value.setHex(initPal.horizonSky);
+    sky.uniforms.uSunColor.value.setHex(initPal.sunColor);
+    sky.uniforms.uSunDir.value.set(...initPal.sunPos).normalize();
+    scene.add(sky.mesh);
+
+    // Studio Environment Reflections (identical on all devices)
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envRT = pmrem.fromScene(roomEnv, 0.04);
@@ -278,7 +347,7 @@ export const Campus3DPage: React.FC = () => {
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 220);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 240);
     camera.position.set(...CAMERA_PRESETS[0].position);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -286,8 +355,8 @@ export const Campus3DPage: React.FC = () => {
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.06;
     controls.minDistance = 12;
-    controls.maxDistance = 68;
-    controls.maxPolarAngle = Math.PI / 2 - 0.08;
+    controls.maxDistance = 72;
+    controls.maxPolarAngle = Math.PI / 2 - 0.07;
     controls.update();
 
     const onControlStart = () => {
@@ -295,15 +364,15 @@ export const Campus3DPage: React.FC = () => {
     };
     controls.addEventListener('start', onControlStart);
 
-    // Three-point warm key / cool sky fill / subtle back rim light
-    const sun = new THREE.DirectionalLight(initialPalette.sunColor, initialPalette.sunIntensity);
-    sun.position.set(...initialPalette.sunPos);
+    // Three-point Warm Key / Cool Sky Fill / Rim Light
+    const sun = new THREE.DirectionalLight(initPal.sunColor, initPal.sunIntensity);
+    sun.position.set(...initPal.sunPos);
     if (!isSoftwareGl) {
       sun.castShadow = true;
       sun.shadow.mapSize.set(2048, 2048);
       sun.shadow.camera.near = 6;
-      sun.shadow.camera.far = 110;
-      const d = 34;
+      sun.shadow.camera.far = 120;
+      const d = 38;
       sun.shadow.camera.left = -d;
       sun.shadow.camera.right = d;
       sun.shadow.camera.top = d;
@@ -313,71 +382,76 @@ export const Campus3DPage: React.FC = () => {
     }
     scene.add(sun);
 
-    const hemi = new THREE.HemisphereLight(
-      initialPalette.hemiSky,
-      initialPalette.hemiGround,
-      initialPalette.hemiIntensity
-    );
+    const hemi = new THREE.HemisphereLight(initPal.hemiSky, initPal.hemiGround, initPal.hemiIntensity);
     scene.add(hemi);
 
-    const rim = new THREE.DirectionalLight(0xa5f3fc, initialPalette.rimIntensity);
+    const rim = new THREE.DirectionalLight(0xa5f3fc, initPal.rimIntensity);
     rim.position.set(-22, 16, -28);
     scene.add(rim);
 
-    // Procedural texture library
+    // Procedural Textures & Animated Scene Registry
     const tex = createCampusTextures(renderer.capabilities.getMaxAnisotropy());
+    texRef.current = tex;
+
     const animated: AnimatedCampusParts = {
       flagMesh: null,
       flagBasePositions: null,
       fountainRings: [],
-      fountainWater: null,
+      cruisingBus: null,
+      clouds: [],
     };
 
-    // Grounds, fountain, gate, buses, instanced landscaping
+    scene.add(buildClouds(animated));
     scene.add(buildCampusGrounds(tex));
     scene.add(buildCentralFountain(tex, animated));
-    scene.add(buildEntryGateArch(tex, activeSchool?.name || 'CAMPUS'));
-    scene.add(buildSchoolBus(tex, -11.5, 22.8, 0));
-    scene.add(buildSchoolBus(tex, 12.2, 22.8, Math.PI));
+    scene.add(buildEntryGateArch(tex, schoolNameRef.current));
+    // Parked bus in drop-off lane + gently cruising bus in outer lane
+    scene.add(buildSchoolBus(tex, -11.5, 21.8, 0));
+    const cruising = buildSchoolBus(tex, 20, 24.9, Math.PI);
+    scene.add(cruising);
+    animated.cruisingBus = cruising;
     buildInstancedTreesAndLamps(scene);
 
-    // Core Hero Buildings + Live Class Wing Pavilions
-    const handles: CampusBuildingHandle[] = [];
+    // Core Hero Buildings
     const mainNode = snapshotRef.current.nodes.find((n) => n.id === 'main_block');
-    handles.push(
+    const staticHandles: CampusBuildingHandle[] = [
       buildMainAcademicBlock(
         tex,
-        activeSchool?.name || 'Main Academic Block',
+        schoolNameRef.current,
         mainNode?.subtitle || 'Campus Headquarters',
         animated
-      )
-    );
-    handles.push(buildStaffVilla(tex));
-    handles.push(buildFinanceAtrium(tex));
-    handles.push(buildComplaintsLodge(tex));
+      ),
+      buildStaffVilla(tex),
+      buildFinanceAtrium(tex),
+      buildComplaintsLodge(tex),
+    ];
+    staticHandles.forEach((h) => scene.add(h.group));
+    staticHandlesRef.current = staticHandles;
 
-    const classNodes = snapshotRef.current.nodes.filter((n) => n.kind === 'class');
-    classNodes.forEach((clsNode, idx) => {
-      const pos = getClassPavilionPosition(idx, classNodes.length);
-      const faceRight = pos[0] < 0;
-      handles.push(
-        buildClassPavilion(tex, clsNode.id, clsNode.title, clsNode.subtitle, pos, faceRight)
-      );
-    });
+    // Dedicated dynamic container for Class Wing Pavilions
+    const classGroup = new THREE.Group();
+    classGroup.name = 'class_wings';
+    scene.add(classGroup);
+    classGroupRef.current = classGroup;
 
-    const proxyMeshes: THREE.Mesh[] = [];
-    const handleMap = new Map<string, CampusBuildingHandle>();
-    handles.forEach((h) => {
-      scene.add(h.group);
-      proxyMeshes.push(h.proxyMesh);
-      handleMap.set(h.id, h);
-    });
+    // Initial sync of lookup maps
+    const rebuildLookups = () => {
+      const map = new Map<string, CampusBuildingHandle>();
+      const proxies: THREE.Mesh[] = [];
+      [...staticHandlesRef.current, ...classHandlesRef.current].forEach((h) => {
+        map.set(h.id, h);
+        proxies.push(h.proxyMesh);
+      });
+      handleMapRef.current = map;
+      proxyMeshesRef.current = proxies;
+    };
+    rebuildLookups();
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
 
-    // Layer-1 Raycasting (fast proxy hits)
+    // Layer-1 Raycasting (throttled hover + click-to-focus)
     const raycaster = new THREE.Raycaster();
     raycaster.layers.set(1);
     let lastHoverCheck = 0;
@@ -395,7 +469,7 @@ export const Campus3DPage: React.FC = () => {
       lastHoverCheck = now;
       updatePointerNdc(ev);
       raycaster.setFromCamera(_ndc, camera);
-      const hits = raycaster.intersectObjects(proxyMeshes, false);
+      const hits = raycaster.intersectObjects(proxyMeshesRef.current, false);
       if (hits.length > 0) {
         const hitId = hits[0].object.userData.campusId as string | undefined;
         const node = hitId ? snapshotRef.current.nodes.find((n) => n.id === hitId) : undefined;
@@ -416,11 +490,16 @@ export const Campus3DPage: React.FC = () => {
       if (dist > 6) return;
       updatePointerNdc(ev);
       raycaster.setFromCamera(_ndc, camera);
-      const hits = raycaster.intersectObjects(proxyMeshes, false);
+      const hits = raycaster.intersectObjects(proxyMeshesRef.current, false);
       if (hits.length > 0) {
         const hitId = hits[0].object.userData.campusId as string | undefined;
         if (hitId) {
-          setSelectedId(hitId);
+          if (selectedIdRef.current === hitId) {
+            // Second click focuses camera smoothly on the building
+            focusBuilding(hitId);
+          } else {
+            setSelectedId(hitId);
+          }
         }
       }
     };
@@ -429,7 +508,6 @@ export const Campus3DPage: React.FC = () => {
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-    // ResizeObserver keeps canvas razor-sharp
     const ro = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
@@ -441,7 +519,7 @@ export const Campus3DPage: React.FC = () => {
     });
     ro.observe(container);
 
-    // Frame pacing loop (GPU rAF vs WebGL2 fenceSync + pause for software WebGL)
+    // Frame pacing loop (rAF on GPUs, WebGL2 fenceSync + 80ms pause on software WebGL)
     let disposed = false;
     let rafId = 0;
     let pauseTimer = 0;
@@ -483,68 +561,72 @@ export const Campus3DPage: React.FC = () => {
       lastTime = now;
       elapsed += dt;
 
-      // 1. Smooth time-of-day lighting & fog transitions
+      // 1. Time-of-day sky dome, fog, and lighting smooth damping
       const pal = TIME_PALETTES[timeRef.current];
-      const bg = scene.background as THREE.Color;
-      _targetColor.setHex(pal.sky);
-      bg.lerp(_targetColor, 1 - Math.exp(-3.5 * dt));
+      const dampA = 1 - Math.exp(-3.4 * dt);
+      _targetColor.setHex(pal.topSky);
+      sky.uniforms.uTopColor.value.lerp(_targetColor, dampA);
+      _targetColor.setHex(pal.horizonSky);
+      sky.uniforms.uHorizonColor.value.lerp(_targetColor, dampA);
       if (scene.fog instanceof THREE.FogExp2) {
-        scene.fog.color.copy(bg);
-        scene.fog.density = THREE.MathUtils.damp(scene.fog.density, pal.fogDensity, 3.5, dt);
+        scene.fog.color.copy(sky.uniforms.uHorizonColor.value);
+        scene.fog.density = THREE.MathUtils.damp(scene.fog.density, pal.fogDensity, 3.2, dt);
       }
       sun.position.x = THREE.MathUtils.damp(sun.position.x, pal.sunPos[0], 3.0, dt);
       sun.position.y = THREE.MathUtils.damp(sun.position.y, pal.sunPos[1], 3.0, dt);
       sun.position.z = THREE.MathUtils.damp(sun.position.z, pal.sunPos[2], 3.0, dt);
+      _sunDir.copy(sun.position).normalize();
+      sky.uniforms.uSunDir.value.copy(_sunDir);
       _targetColor.setHex(pal.sunColor);
-      sun.color.lerp(_targetColor, 1 - Math.exp(-3.5 * dt));
-      sun.intensity = THREE.MathUtils.damp(sun.intensity, pal.sunIntensity, 3.5, dt);
-      hemi.intensity = THREE.MathUtils.damp(hemi.intensity, pal.hemiIntensity, 3.5, dt);
-      rim.intensity = THREE.MathUtils.damp(rim.intensity, pal.rimIntensity, 3.5, dt);
+      sun.color.lerp(_targetColor, dampA);
+      sky.uniforms.uSunColor.value.copy(sun.color);
+      sun.intensity = THREE.MathUtils.damp(sun.intensity, pal.sunIntensity, 3.2, dt);
+      hemi.intensity = THREE.MathUtils.damp(hemi.intensity, pal.hemiIntensity, 3.2, dt);
+      rim.intensity = THREE.MathUtils.damp(rim.intensity, pal.rimIntensity, 3.2, dt);
       renderer.toneMappingExposure = THREE.MathUtils.damp(
         renderer.toneMappingExposure,
         pal.exposure,
-        3.5,
+        3.2,
         dt
       );
 
-      // 2. Smooth camera preset damping
+      // 2. Smooth camera preset / focus glide
       if (presetGoalRef.current.active) {
         _camGoalPos.set(...presetGoalRef.current.pos);
         _camGoalTarget.set(...presetGoalRef.current.target);
-        camera.position.lerp(_camGoalPos, 1 - Math.exp(-4.8 * dt));
-        controls.target.lerp(_camGoalTarget, 1 - Math.exp(-4.8 * dt));
+        camera.position.lerp(_camGoalPos, 1 - Math.exp(-4.6 * dt));
+        controls.target.lerp(_camGoalTarget, 1 - Math.exp(-4.6 * dt));
         if (
-          camera.position.distanceToSquared(_camGoalPos) < 0.04 &&
-          controls.target.distanceToSquared(_camGoalTarget) < 0.04
+          camera.position.distanceToSquared(_camGoalPos) < 0.05 &&
+          controls.target.distanceToSquared(_camGoalTarget) < 0.05
         ) {
           presetGoalRef.current.active = false;
         }
       }
       controls.update();
 
-      // 3. Smooth data lens beacon scaling, color & selection ring opacity
+      // 3. Synchronize telemetry halo & architectural fascia strip colors
       const curLens = lensRef.current;
       const selId = selectedIdRef.current;
+      const colorAlpha = 1 - Math.exp(-5.0 * dt);
       snapshotRef.current.nodes.forEach((node) => {
-        const h = handleMap.get(node.id);
+        const h = handleMapRef.current.get(node.id);
         if (!h) return;
         const score = node.scores[curLens];
-        const targetHex = scoreToHex(score, curLens);
-        _color.setHex(targetHex);
-        const lerpAlpha = 1 - Math.exp(-5.0 * dt);
-        h.beaconMat.color.lerp(_color, lerpAlpha);
-        h.beaconMat.emissive.lerp(_color, lerpAlpha);
-
-        const targetScaleY = curLens === 'overview' ? 0.95 : 0.45 + score * 1.45;
-        h.beaconSpire.scale.y = THREE.MathUtils.damp(h.beaconSpire.scale.y, targetScaleY, 5.2, dt);
-        h.beaconRing.rotation.z += dt * (node.id === selId ? 1.4 : 0.45);
+        _color.setHex(scoreToHex(score, curLens));
+        h.accentMats.forEach((m) => {
+          m.color.lerp(_color, colorAlpha);
+          m.emissive.lerp(_color, colorAlpha);
+        });
+        h.beaconRing.rotation.z += dt * (node.id === selId ? 1.55 : 0.48);
+        const bob = Math.sin(elapsed * 1.9 + h.worldCenter.x * 0.3) * 0.14;
+        h.beaconRing.position.y = bob + (node.id === selId ? 0.24 : 0);
 
         const ringMat = h.selectionRing.material as THREE.MeshBasicMaterial;
-        const targetOp = node.id === selId ? 0.78 : 0.0;
-        ringMat.opacity = THREE.MathUtils.damp(ringMat.opacity, targetOp, 7.5, dt);
+        ringMat.opacity = THREE.MathUtils.damp(ringMat.opacity, node.id === selId ? 0.8 : 0.0, 7.5, dt);
       });
 
-      // 4. Subtle waving pennant flag on the Main Academic Block
+      // 4. Subtle waving pennant flag
       if (animated.flagMesh && animated.flagBasePositions) {
         const attr = animated.flagMesh.geometry.attributes.position as THREE.BufferAttribute;
         const base = animated.flagBasePositions;
@@ -552,22 +634,59 @@ export const Campus3DPage: React.FC = () => {
           const bx = base[i * 3];
           const by = base[i * 3 + 1];
           const amp = (bx / 1.85) * 0.14;
-          const zWave = Math.sin(bx * 3.1 - elapsed * 4.2 + by * 0.8) * amp;
-          attr.setZ(i, zWave);
+          attr.setZ(i, Math.sin(bx * 3.1 - elapsed * 4.2 + by * 0.8) * amp);
         }
         attr.needsUpdate = true;
       }
 
-      // 5. Central fountain animated concentric ripple rings
+      // 5. Fountain concentric water ripple rings
       animated.fountainRings.forEach((ring) => {
-        const phase = ((elapsed * 0.45 + (ring.userData.phase as number)) % 1);
+        const phase = (elapsed * 0.45 + (ring.userData.phase as number)) % 1;
         const sc = 0.95 + phase * 1.75;
         ring.scale.set(sc, sc, 1);
-        const rMat = ring.material as THREE.MeshBasicMaterial;
-        rMat.opacity = (1 - phase) * 0.48;
+        (ring.material as THREE.MeshBasicMaterial).opacity = (1 - phase) * 0.46;
+      });
+
+      // 6. Gentle cruising school bus along outer avenue
+      if (animated.cruisingBus) {
+        animated.cruisingBus.position.x -= dt * 3.2;
+        if (animated.cruisingBus.position.x < -44) {
+          animated.cruisingBus.position.x = 44;
+        }
+      }
+
+      // 7. Drifting horizon clouds
+      animated.clouds.forEach((c) => {
+        c.position.x += dt * (c.userData.speed as number);
+        if (c.position.x > 72) c.position.x = -72;
       });
 
       renderer.render(scene, camera);
+
+      // 8. Project crisp floating HTML label pins directly via DOM transforms (zero React re-renders)
+      const cw = container.clientWidth || window.innerWidth;
+      const ch = container.clientHeight || window.innerHeight;
+      const visibleLabels = showLabelsRef.current && !zenHiddenRef.current;
+      labelRefs.current.forEach((el, id) => {
+        const h = handleMapRef.current.get(id);
+        if (!h || !visibleLabels) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          return;
+        }
+        _proj.copy(h.labelAnchor).project(camera);
+        if (_proj.z < -1 || _proj.z > 1) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          return;
+        }
+        const sx = (_proj.x * 0.5 + 0.5) * cw;
+        const sy = (-_proj.y * 0.5 + 0.5) * ch;
+        const inView = sx > 40 && sx < cw - 40 && sy > 60 && sy < ch - 110;
+        el.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`;
+        el.style.opacity = inView ? '1' : '0';
+        el.style.pointerEvents = inView ? 'auto' : 'none';
+      });
 
       if (isSoftwareGl) {
         afterSoftwareDraw(tick);
@@ -590,6 +709,8 @@ export const Campus3DPage: React.FC = () => {
       controls.dispose();
       disposeHierarchy(scene);
       tex.dispose();
+      texRef.current = null;
+      classGroupRef.current = null;
       envRT.dispose();
       pmrem.dispose();
       renderer.dispose();
@@ -597,9 +718,40 @@ export const Campus3DPage: React.FC = () => {
         container.removeChild(renderer.domElement);
       }
     };
-    // Rebuild scene only when the class list or school name structurally changes.
-    // Live KPI updates flow smoothly through snapshotRef without recreating WebGL.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusBuilding]);
+
+  // Synchronize Class Wing Pavilions IN PLACE whenever classes arrive/change (zero WebGL flicker)
+  useEffect(() => {
+    const classGroup = classGroupRef.current;
+    const tex = texRef.current;
+    if (!classGroup || !tex) return;
+
+    // Dispose previous class pavilions
+    while (classGroup.children.length > 0) {
+      const child = classGroup.children[0];
+      classGroup.remove(child);
+      disposeHierarchy(child);
+    }
+
+    const classNodes = snapshotRef.current.nodes.filter((n) => n.kind === 'class');
+    const nextClassHandles: CampusBuildingHandle[] = [];
+    classNodes.forEach((clsNode, idx) => {
+      const pos = getClassPavilionPosition(idx, classNodes.length);
+      const faceRight = pos[0] < 0;
+      const h = buildClassPavilion(tex, clsNode.id, clsNode.title, clsNode.subtitle, pos, faceRight);
+      classGroup.add(h.group);
+      nextClassHandles.push(h);
+    });
+    classHandlesRef.current = nextClassHandles;
+
+    const map = new Map<string, CampusBuildingHandle>();
+    const proxies: THREE.Mesh[] = [];
+    [...staticHandlesRef.current, ...nextClassHandles].forEach((h) => {
+      map.set(h.id, h);
+      proxies.push(h.proxyMesh);
+    });
+    handleMapRef.current = map;
+    proxyMeshesRef.current = proxies;
   }, [classesKey]);
 
   const selectedNode =
@@ -607,6 +759,81 @@ export const Campus3DPage: React.FC = () => {
   const canOpenSelectedRoute = selectedNode
     ? canRoleOpenRoute(appUser?.role, selectedNode.route)
     : false;
+
+  const drawerRecords = useMemo(() => {
+    if (!selectedNode) return [];
+    if (selectedNode.kind === 'main') {
+      return studentFlags.slice(0, 6).map((f) => ({
+        id: f.student.id,
+        title: f.student.name,
+        meta: f.reasons[0] || 'Needs support review',
+        badge: f.severity === 'high' ? 'High Risk' : 'Watch',
+        tone: f.severity === 'high' ? 'rose' : 'amber',
+        route: `/students?student=${f.student.id}`,
+      }));
+    }
+    if (selectedNode.kind === 'staff') {
+      return data.leaveRequests
+        .filter((l) => l.status === 'pending')
+        .slice(0, 6)
+        .map((l) => ({
+          id: l.id,
+          title: l.staffName,
+          meta: `${l.leaveType} · ${l.startDate} to ${l.endDate}`,
+          badge: 'Pending',
+          tone: 'amber',
+          route: '/staff?tab=leave',
+        }));
+    }
+    if (selectedNode.kind === 'finance') {
+      return data.feePayments
+        .filter((f) => f.expectedAmount - f.concessionAmount - f.paidAmount > 0)
+        .sort(
+          (a, b) =>
+            b.expectedAmount - b.concessionAmount - b.paidAmount -
+            (a.expectedAmount - a.concessionAmount - a.paidAmount)
+        )
+        .slice(0, 6)
+        .map((f) => ({
+          id: f.id,
+          title: f.studentName,
+          meta: `Due ${f.dueDate}`,
+          badge: `₹${Math.max(0, f.expectedAmount - f.concessionAmount - f.paidAmount).toLocaleString('en-IN')}`,
+          tone: 'rose',
+          route: `/fees?student=${f.studentId}`,
+        }));
+    }
+    if (selectedNode.kind === 'complaints') {
+      return data.complaints
+        .filter((c) => c.status !== 'Resolved')
+        .slice(0, 6)
+        .map((c) => ({
+          id: c.id,
+          title: c.subject,
+          meta: `${c.ticketNumber} · ${c.parentName}`,
+          badge: c.status,
+          tone: c.status === 'Escalated' ? 'rose' : 'amber',
+          route: `/complaints?ticket=${c.id}`,
+        }));
+    }
+    if (selectedNode.kind === 'class' && selectedNode.classId) {
+      return data.students
+        .filter((s) => s.classId === selectedNode.classId)
+        .slice(0, 8)
+        .map((s) => {
+          const flagged = studentFlags.some((f) => f.student.id === s.id);
+          return {
+            id: s.id,
+            title: s.name,
+            meta: `Roll ${s.rollNo} · ${s.guardianName}`,
+            badge: flagged ? 'Flagged' : s.status,
+            tone: flagged ? 'rose' : 'emerald',
+            route: `/students?student=${s.id}`,
+          };
+        });
+    }
+    return [];
+  }, [selectedNode, studentFlags, data.leaveRequests, data.feePayments, data.complaints, data.students]);
 
   if (webglError) {
     return (
@@ -630,10 +857,46 @@ export const Campus3DPage: React.FC = () => {
       {/* Full-bleed WebGL Mount */}
       <div ref={mountRef} className="fixed inset-0" />
 
-      {/* Top-left compact navigation & live KPI bar (solid/alpha surface, NO backdrop-filter over WebGL) */}
+      {/* Crisp 3D-Projected Building Labels (zero backdrop-filter, updated via direct DOM transform) */}
+      <div className="fixed inset-0 pointer-events-none z-10 overflow-hidden">
+        {snapshot.nodes.map((node) => {
+          const isSelected = node.id === selectedNode.id;
+          const swatch = statusDotHex(node.scores[lens], lens);
+          return (
+            <button
+              key={node.id}
+              type="button"
+              ref={(el) => {
+                if (el) labelRefs.current.set(node.id, el);
+                else labelRefs.current.delete(node.id);
+              }}
+              onClick={() => focusBuilding(node.id)}
+              style={{ opacity: 0 }}
+              className={`absolute top-0 left-0 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-bold tracking-tight whitespace-nowrap border shadow-lg transition-colors cursor-pointer ${
+                isSelected
+                  ? 'bg-white text-[#09101E] border-teal-400'
+                  : 'bg-[#09101E]/88 text-white border-slate-600/80 hover:border-teal-400'
+              }`}
+            >
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: swatch }}
+              />
+              <span>{node.title.length > 16 ? `${node.title.slice(0, 15)}…` : node.title}</span>
+              {lens !== 'overview' && (
+                <span className={isSelected ? 'text-teal-700' : 'text-teal-300'}>
+                  {Math.round(node.scores[lens] * 100)}%
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Top Navigation & Live KPI Badge (solid/alpha surface, NO backdrop-filter) */}
       {!zenHidden && (
         <div className="fixed top-4 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-          <div className="pointer-events-auto flex items-center gap-2.5 bg-[#09101E]/90 border border-slate-700/80 text-white rounded-2xl px-3.5 py-2 shadow-xl">
+          <div className="pointer-events-auto flex items-center gap-2.5 bg-[#09101E]/92 border border-slate-700/80 text-white rounded-2xl px-3.5 py-2 shadow-xl">
             <button
               type="button"
               onClick={() => navigate('/dashboard')}
@@ -657,17 +920,38 @@ export const Campus3DPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-2">
+          <div className="pointer-events-auto flex items-center gap-1.5">
             {hoveredTitle && (
-              <div className="hidden sm:block bg-[#09101E]/90 border border-teal-500/45 text-teal-200 text-xs font-semibold rounded-xl px-3 py-1.5 shadow-lg">
+              <div className="hidden md:block bg-[#09101E]/92 border border-teal-500/45 text-teal-200 text-xs font-semibold rounded-xl px-3 py-1.5 shadow-lg">
                 {hoveredTitle}
               </div>
             )}
             <button
               type="button"
+              onClick={() => setShowLabels((v) => !v)}
+              title="Toggle labels (L)"
+              className={`inline-flex items-center gap-1.5 border text-xs font-semibold rounded-xl px-3 py-1.5 shadow-lg cursor-pointer ${
+                showLabels
+                  ? 'bg-teal-600/90 border-teal-400/50 text-white'
+                  : 'bg-[#09101E]/92 border-slate-700/80 text-slate-200 hover:bg-[#111c33]'
+              }`}
+            >
+              <Tag className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Labels</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectPreset('aerial')}
+              title="Reset camera (R)"
+              className="inline-flex items-center gap-1.5 bg-[#09101E]/92 hover:bg-[#111c33] border border-slate-700/80 text-slate-200 text-xs font-semibold rounded-xl px-2.5 py-1.5 shadow-lg cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={() => setZenHidden(true)}
               title="Hide controls (H)"
-              className="inline-flex items-center gap-1.5 bg-[#09101E]/90 hover:bg-[#111c33] border border-slate-700/80 text-slate-200 text-xs font-semibold rounded-xl px-3 py-1.5 shadow-lg cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-[#09101E]/92 hover:bg-[#111c33] border border-slate-700/80 text-slate-200 text-xs font-semibold rounded-xl px-3 py-1.5 shadow-lg cursor-pointer"
             >
               <EyeOff className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Zen</span>
@@ -681,18 +965,18 @@ export const Campus3DPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setZenHidden(false)}
-          className="fixed bottom-4 right-4 z-20 inline-flex items-center gap-1.5 bg-[#09101E]/90 hover:bg-[#111c33] border border-slate-700/80 text-white text-xs font-semibold rounded-xl px-3.5 py-2 shadow-xl cursor-pointer"
+          className="fixed bottom-4 right-4 z-20 inline-flex items-center gap-1.5 bg-[#09101E]/92 hover:bg-[#111c33] border border-slate-700/80 text-white text-xs font-semibold rounded-xl px-3.5 py-2 shadow-xl cursor-pointer"
         >
           <Eye className="w-3.5 h-3.5 text-teal-300" />
           Show Controls (H)
         </button>
       )}
 
-      {/* Compact Collapsible Bottom Control Dock (NO backdrop-filter over WebGL) */}
+      {/* Collapsible Bottom Control Dock (NO backdrop-filter over WebGL) */}
       {!zenHidden && (
         <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(96vw,1080px)]">
           <div className="bg-[#09101E]/92 border border-slate-700/80 rounded-2xl shadow-2xl text-white overflow-hidden">
-            {/* Compact selected building bar + collapse toggle */}
+            {/* Selected Building Strip */}
             <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-slate-800/80">
               <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                 <span
@@ -738,7 +1022,27 @@ export const Campus3DPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer ${
+                    drawerOpen
+                      ? 'bg-teal-600/25 text-teal-200 border border-teal-400/40'
+                      : 'bg-slate-800 hover:bg-slate-700 text-slate-100'
+                  }`}
+                >
+                  <ListFilter className="w-3 h-3 text-teal-300" />
+                  Details
+                </button>
+                <button
+                  type="button"
+                  onClick={() => focusBuilding(selectedNode.id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg transition-colors cursor-pointer"
+                >
+                  <Crosshair className="w-3 h-3 text-teal-300" />
+                  Focus
+                </button>
                 {canOpenSelectedRoute ? (
                   <button
                     type="button"
@@ -769,7 +1073,7 @@ export const Campus3DPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Expandable controls row: Data Lens · Camera Presets · Time of Day */}
+            {/* Expandable Controls Row */}
             {dockExpanded && (
               <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-[11px]">
                 {/* Data Lens */}
@@ -791,6 +1095,22 @@ export const Campus3DPage: React.FC = () => {
                       {opt.label}
                     </button>
                   ))}
+                  {lens !== 'overview' && (
+                    <div className="hidden lg:flex items-center gap-2 ml-2 pl-2 border-l border-slate-700 text-[10px] text-slate-300">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                        ≥78%
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-amber-500" />
+                        55–77%
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-rose-500" />
+                        &lt;55%
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Camera Presets */}
@@ -845,6 +1165,64 @@ export const Campus3DPage: React.FC = () => {
             )}
           </div>
         </div>
+      )}
+
+      {/* Sleek Live Building Detail Drawer (NO backdrop-filter over WebGL) */}
+      {!zenHidden && drawerOpen && selectedNode && (
+        <aside className="fixed top-20 right-4 bottom-28 z-20 w-[min(92vw,320px)] bg-[#09101E]/95 border border-slate-700/80 rounded-2xl shadow-2xl text-white flex flex-col overflow-hidden">
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-800">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-teal-300">
+                Live Records
+              </p>
+              <h2 className="text-sm font-bold truncate">{selectedNode.title}</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              aria-label="Close detail drawer"
+              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-3 space-y-2">
+            {drawerRecords.length === 0 ? (
+              <div className="p-4 text-center text-xs text-slate-400">
+                No urgent items for this building right now.
+              </div>
+            ) : (
+              drawerRecords.map((rec) => {
+                const badgeClass =
+                  rec.tone === 'rose'
+                    ? 'bg-rose-500/20 text-rose-200 border-rose-400/35'
+                    : rec.tone === 'amber'
+                    ? 'bg-amber-500/20 text-amber-200 border-amber-400/35'
+                    : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35';
+                const allowed = canRoleOpenRoute(appUser?.role, rec.route);
+                return (
+                  <button
+                    key={rec.id}
+                    type="button"
+                    disabled={!allowed}
+                    onClick={() => allowed && navigate(rec.route)}
+                    className={`w-full text-left p-2.5 rounded-xl border border-slate-800 bg-slate-900/80 transition-colors ${
+                      allowed ? 'hover:border-teal-500/50 cursor-pointer' : 'opacity-65 cursor-default'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs font-semibold text-white truncate">{rec.title}</span>
+                      <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded border ${badgeClass}`}>
+                        {rec.badge}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-1 truncate">{rec.meta}</p>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Mail, MessageCircle } from 'lucide-react';
+import { Check, Copy, ExternalLink, Mail, MessageCircle } from 'lucide-react';
 import { Modal } from './Modal';
 import type { ParentMessageDraft } from '../utils/messageTemplates';
 
@@ -88,7 +88,7 @@ export const ParentMessageModal: React.FC<ParentMessageModalProps> = ({
                 onChange={(e) => setWhatsappText(e.target.value)}
                 className="w-full px-3 py-2.5 text-xs font-sans leading-relaxed border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
               />
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={onClose}
@@ -96,6 +96,24 @@ export const ParentMessageModal: React.FC<ParentMessageModalProps> = ({
                 >
                   Close
                 </button>
+                {(() => {
+                  const rawPhone = draft.recipientLabel.match(/\+?\d[\d\s-]{8,}\d/)?.[0] || '';
+                  const digits = rawPhone.replace(/\D/g, '');
+                  const waHref = digits
+                    ? `https://wa.me/${digits.length === 10 ? `91${digits}` : digits}?text=${encodeURIComponent(whatsappText)}`
+                    : `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
+                  return (
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Open WhatsApp
+                    </a>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={() => void copyText(whatsappText, 'whatsapp', 'WhatsApp message copied to clipboard.')}
@@ -135,7 +153,7 @@ export const ParentMessageModal: React.FC<ParentMessageModalProps> = ({
                   className="w-full px-3 py-2.5 text-xs font-sans leading-relaxed border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={onClose}
@@ -143,6 +161,19 @@ export const ParentMessageModal: React.FC<ParentMessageModalProps> = ({
                 >
                   Close
                 </button>
+                {(() => {
+                  const emailAddr = draft.recipientLabel.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/)?.[0] || '';
+                  const mailHref = `mailto:${encodeURIComponent(emailAddr)}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+                  return (
+                    <a
+                      href={mailHref}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-slate-100 border border-slate-300 hover:bg-slate-200 rounded-lg"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      Open Mail App
+                    </a>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={() =>
