@@ -1,0 +1,148 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
+import { BookOpenCheck } from 'lucide-react';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { SchoolDataProvider } from './context/SchoolDataContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { ToastProvider } from './components/Toast';
+import { Layout } from './components/Layout';
+import { LoginPage } from './pages/LoginPage';
+import { AccessPendingPage } from './pages/AccessPendingPage';
+import { BootstrapSetupPage } from './pages/BootstrapSetupPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { StaffManagementPage } from './pages/StaffManagementPage';
+import { StudentsPage } from './pages/StudentsPage';
+import { ComplaintsPage } from './pages/ComplaintsPage';
+import { FeesPage } from './pages/FeesPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { Campus3DPage } from './pages/Campus3DPage';
+import type { UserRole } from './types/models';
+
+const RoleGuard: React.FC<{ allowedRoles: UserRole[]; children: React.ReactNode }> = ({
+  allowedRoles,
+  children,
+}) => {
+  const { appUser } = useAuth();
+  if (!appUser || !allowedRoles.includes(appUser.role)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <>{children}</>;
+};
+
+const AuthenticatedRoutes: React.FC = () => {
+  const { gateState } = useAuth();
+
+  if (gateState === 'loading') {
+    return (
+      <div className="min-h-screen bg-[#F3F6FA] flex flex-col items-center justify-center gap-4">
+        <div className="w-12 h-12 rounded-2xl bg-[#0B1220] text-white flex items-center justify-center shadow-lg">
+          <BookOpenCheck className="w-6 h-6 text-teal-400" />
+        </div>
+        <div className="flex flex-col items-center gap-1.5">
+          <div className="w-32 h-1 bg-slate-200 rounded-full overflow-hidden">
+            <div className="h-full w-1/2 bg-teal-600 rounded-full animate-pulse" />
+          </div>
+          <p className="text-xs font-medium text-slate-600">Loading your school workspace...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (gateState === 'unauthenticated') {
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
+
+  if (gateState === 'needs_bootstrap') {
+    return <BootstrapSetupPage />;
+  }
+
+  if (gateState === 'access_pending' || gateState === 'disabled') {
+    return <AccessPendingPage />;
+  }
+
+  return (
+    <Routes>
+      <Route path="/campus-3d" element={<Campus3DPage />} />
+      <Route
+        path="*"
+        element={
+          <Layout>
+            <Routes>
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route
+                path="/staff"
+                element={
+                  <RoleGuard allowedRoles={['school_admin', 'principal', 'teacher']}>
+                    <StaffManagementPage />
+                  </RoleGuard>
+                }
+              />
+              <Route
+                path="/students"
+                element={
+                  <RoleGuard allowedRoles={['school_admin', 'principal', 'teacher']}>
+                    <StudentsPage />
+                  </RoleGuard>
+                }
+              />
+              <Route
+                path="/complaints"
+                element={
+                  <RoleGuard allowedRoles={['school_admin', 'principal', 'teacher', 'accounts_staff']}>
+                    <ComplaintsPage />
+                  </RoleGuard>
+                }
+              />
+              <Route
+                path="/fees"
+                element={
+                  <RoleGuard allowedRoles={['school_admin', 'principal', 'accounts_staff']}>
+                    <FeesPage />
+                  </RoleGuard>
+                }
+              />
+              <Route
+                path="/settings"
+                element={
+                  <RoleGuard allowedRoles={['school_admin', 'principal']}>
+                    <SettingsPage />
+                  </RoleGuard>
+                }
+              />
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
+          </Layout>
+        }
+      />
+    </Routes>
+  );
+};
+
+export default function App() {
+  return (
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <ToastProvider>
+          <AuthProvider>
+            <SchoolDataProvider>
+              <BrowserRouter>
+                <AuthenticatedRoutes />
+              </BrowserRouter>
+            </SchoolDataProvider>
+          </AuthProvider>
+        </ToastProvider>
+      </ErrorBoundary>
+    </MotionConfig>
+  );
+}

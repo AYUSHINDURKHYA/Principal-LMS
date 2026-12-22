@@ -1,0 +1,6 @@
+{
+  "name": "Principal's School Management System",
+  "description": "A professional School ERP and principal-focused command centre with Firebase Authentication, Cloud Firestore, role-based access control, attendance & academic insights, parent complaint tracking, and INR fee management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

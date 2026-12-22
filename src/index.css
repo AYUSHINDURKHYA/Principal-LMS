@@ -1,0 +1,230 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-navy-950: #09101E;
+  --color-navy-900: #0F172A;
+  --color-navy-800: #1E293B;
+  --color-teal-600: #0D9488;
+  --color-teal-700: #0F766E;
+  --color-teal-800: #115E59;
+  --color-canvas: #EEF3F8;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: #0F172A;
+    background-color: #EEF3F8;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #EEF3F8;
+    background-image:
+      radial-gradient(ellipse 55% 45% at 88% -6%, rgba(13, 148, 136, 0.13), transparent 62%),
+      radial-gradient(ellipse 50% 45% at 12% 18%, rgba(56, 189, 248, 0.085), transparent 60%),
+      radial-gradient(ellipse 55% 50% at 72% 96%, rgba(15, 23, 42, 0.065), transparent 60%),
+      radial-gradient(ellipse 40% 40% at 8% 92%, rgba(20, 184, 166, 0.07), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    letter-spacing: -0.015em;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Modern glassmorphism SaaS surfaces */
+.surface-card {
+  background-color: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 30px -18px rgba(15, 23, 42, 0.16);
+}
+
+.surface-card-interactive {
+  background-color: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 28px -18px rgba(15, 23, 42, 0.15);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.surface-card-interactive:hover {
+  transform: translateY(-2.5px);
+  background-color: rgba(255, 255, 255, 0.95);
+  border-color: rgba(13, 148, 136, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 14px 32px -16px rgba(15, 23, 42, 0.2),
+    0 4px 12px -4px rgba(13, 148, 136, 0.14);
+}
+
+.glass-panel {
+  background-color: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 8px 32px -12px rgba(15, 23, 42, 0.14);
+}
+
+.glass-modal {
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 24px 64px -20px rgba(9, 16, 30, 0.34);
+}
+
+.glass-dark {
+  background-color: rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Subtle architectural grid overlay for hero visual surfaces */
+.bg-arch-grid {
+  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Refined gradient mesh accent line */
+.mesh-hairline {
+  background-image: linear-gradient(90deg, rgba(15, 23, 42, 0.08) 0%, rgba(13, 148, 136, 0.65) 50%, rgba(56, 189, 248, 0.35) 100%);
+}
+
+/* Refined data table rhythm */
+.modern-table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+}
+
+.modern-table thead tr {
+  background-color: rgba(241, 245, 249, 0.72);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+}
+
+.modern-table thead th {
+  padding: 0.75rem 1rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
+}
+
+.modern-table tbody tr {
+  border-bottom: 1px solid rgba(226, 232, 240, 0.65);
+  transition: background-color 140ms ease;
+}
+
+.modern-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.modern-table tbody tr:hover {
+  background-color: rgba(240, 253, 250, 0.65);
+}
+
+.modern-table tbody td {
+  padding: 0.8rem 1rem;
+  font-size: 0.75rem;
+}
+
+/* Subtle scrollbars for sidebars and drawers */
+.clean-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.clean-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.clean-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.25);
+  border-radius: 9999px;
+}
+
+.clean-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.45);
+}
+
+/* Clean focus rings */
+:focus-visible {
+  outline: 2px solid rgba(13, 148, 136, 0.55);
+  outline-offset: 2px;
+}
+
+/* Glassmorphic shimmer skeleton loader */
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: rgba(203, 213, 225, 0.42);
+}
+
+.skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.68) 50%,
+    transparent 100%
+  );
+  animation: shimmer-sweep 1.35s ease-in-out infinite;
+}
+
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .surface-card-interactive:hover {
+    transform: none;
+  }
+  .skeleton-shimmer::after {
+    animation: none;
+  }
+}

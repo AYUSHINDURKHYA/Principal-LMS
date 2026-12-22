@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+!functions/.env.example
+functions/lib/
+*serviceAccount*.json
+*.pem
+firebase-debug.log
+firestore-debug.log
