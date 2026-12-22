@@ -227,7 +227,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
     return (
       <section className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-xs text-amber-900">
         Signup Automation Status tracks real Google Sign-In registrations in your{' '}
-        <strong>Operational School</strong>. Switch to your Live Operational School from the sidebar to monitor zero-key Google Sheets sync and Resend welcome emails.
+        <strong>Operational School</strong>. Switch to your Live Operational School from the sidebar to monitor zero-key Google Sheets sync and Gmail welcome emails.
       </section>
     );
   }
@@ -238,8 +238,8 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
       health.appsScriptConfigured &&
       health.appsScriptSecretConfigured &&
       health.googleSheetAccessStatus === 'verified' &&
-      health.resendApiKeyConfigured &&
-      health.resendFromEmailConfigured
+      health.gmailConfigured &&
+      health.gmailRemainingQuota !== 0
   );
 
   return (
@@ -248,10 +248,10 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
-            Automated Signup Workflow Status (Zero-Key Apps Script + Resend)
+            Automated Signup Workflow Status (Zero-Key Apps Script + Gmail)
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Runs on <strong>Firebase Spark Plan</strong> with zero service-account keys and zero Cloud Functions. Server routes at <code className="font-mono text-slate-700">/api/*</code> verify Firebase ID tokens, log UID-deduplicated rows via a bound <strong>Google Apps Script Web App</strong>, and send welcome emails through <strong>Resend</strong>. Timestamps shown in <strong>Asia/Kolkata (IST)</strong>.
+            Runs on <strong>Firebase Spark Plan</strong> with zero service-account keys and zero Cloud Functions. Server routes at <code className="font-mono text-slate-700">/api/*</code> verify Firebase ID tokens, log UID-deduplicated rows via a bound <strong>Google Apps Script Web App</strong>, and send welcome emails through your connected <strong>Gmail (MailApp)</strong> account. Timestamps shown in <strong>Asia/Kolkata (IST)</strong>.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -318,7 +318,9 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
               ? `${metrics.emailFailed} failed · ${metrics.emailBounced} bounced`
               : metrics.totalSignups === 0
               ? 'No emails sent yet'
-              : `${metrics.emailDelivered} confirmed delivered`}
+              : metrics.emailDelivered > 0
+              ? `${metrics.emailDelivered} confirmed delivered`
+              : 'Sent via Gmail (MailApp)'}
           </div>
         </div>
 
@@ -367,9 +369,9 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
               )}
               <span>
                 {allCoreReady
-                  ? 'Zero-Key Signup Automation Ready (Spark + Apps Script + Resend)'
+                  ? 'Zero-Key Signup Automation Ready (Spark + Apps Script + Gmail)'
                   : health.deployed
-                  ? 'Vercel API Reachable — Apps Script / Resend Setup Required'
+                  ? 'Vercel API Reachable — Apps Script / Gmail Setup Required'
                   : 'Deploy to Vercel to Activate Zero-Key Serverless Routes (/api/*)'}
               </span>
             </div>
@@ -410,15 +412,19 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
               </span>
               <span
                 className={`px-2 py-0.5 rounded border ${
-                  health.resendApiKeyConfigured && health.resendFromEmailConfigured
+                  health.gmailConfigured && health.gmailRemainingQuota !== 0
                     ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
                     : 'bg-white border-amber-300 text-amber-900'
                 }`}
               >
-                Resend API:{' '}
-                {health.resendApiKeyConfigured && health.resendFromEmailConfigured
-                  ? 'Configured'
-                  : 'Missing Config'}
+                Gmail (Apps Script):{' '}
+                {!health.gmailConfigured
+                  ? 'Auth Needed'
+                  : health.gmailRemainingQuota === 0
+                  ? 'Quota Exhausted'
+                  : typeof health.gmailRemainingQuota === 'number'
+                  ? `Ready (${health.gmailRemainingQuota} left today)`
+                  : 'Ready'}
               </span>
               <span
                 className={`px-2 py-0.5 rounded border ${
@@ -452,12 +458,15 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
             </div>
           )}
 
-          {health.resendWebhookUrl && (
+          {health.gmailSenderEmail && (
             <div className="text-[11px]">
-              Optional Resend Delivery/Bounce Webhook URL ({health.resendWebhookSecretConfigured ? 'secret configured' : 'set RESEND_WEBHOOK_SECRET in Vercel'}):{' '}
+              <strong>Sending Account (Gmail Owner):</strong>{' '}
               <code className="font-mono bg-white/80 px-1.5 py-0.5 rounded border border-slate-200 text-slate-900">
-                {health.resendWebhookUrl}
-              </code>
+                {health.gmailSenderEmail}
+              </code>{' '}
+              <span className="text-slate-500">
+                (bounces arrive in this inbox; daily quota: 100 personal / 1,500 Workspace)
+              </span>
             </div>
           )}
 
@@ -471,17 +480,15 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
 
           {!allCoreReady && (
             <div className="bg-slate-900 text-slate-100 rounded-lg p-3 font-mono text-[11px] overflow-x-auto leading-relaxed">
-              <div className="text-slate-400"># Vercel Project Settings -&gt; Environment Variables (Zero GCP service-account key needed!)</div>
+              <div className="text-slate-400"># Vercel Project Settings -&gt; Environment Variables (Zero GCP key &amp; zero Resend needed!)</div>
               <div>GOOGLE_APPS_SCRIPT_WEB_APP_URL=https://script.google.com/macros/s/&lt;DEPLOYMENT_ID&gt;/exec</div>
               <div>SHEETS_WEBHOOK_SECRET=&lt;same-random-secret-as-Apps-Script-Properties&gt;</div>
               <div>GOOGLE_SHEET_ID=1_sU5P4rT4AyezNoK9SrZOh5T0jywUkRs4BrSs_5bVLc</div>
               <div>GOOGLE_SHEET_TAB_NAME=Signups</div>
-              <div>RESEND_API_KEY=&lt;your-resend-api-key&gt;</div>
-              <div>RESEND_FROM_EMAIL=Principal LMS &lt;welcome@yourdomain.com&gt;</div>
               <div>APP_BASE_URL=https://your-project.vercel.app</div>
               <div>CRON_SECRET=&lt;random-long-secret&gt;</div>
-              <div className="text-slate-400 mt-1"># Optional webhook signing secret for Delivered / Bounced updates:</div>
-              <div>RESEND_WEBHOOK_SECRET=&lt;whsec_...&gt;</div>
+              <div className="text-slate-400 mt-1"># Optional custom display name for welcome emails:</div>
+              <div>WELCOME_EMAIL_SENDER_NAME=Principal&apos;s School Management System</div>
             </div>
           )}
 

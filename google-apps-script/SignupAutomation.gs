@@ -1,5 +1,5 @@
 /**
- * Principal's School Management System — Zero-Key Signup Automation Web App
+ * Principal's School Management System — Zero-Key Signup Automation Web App (Gmail / MailApp)
  *
  * Attach this script directly to Google Sheet:
  *   ID:  1_sU5P4rT4AyezNoK9SrZOh5T0jywUkRs4BrSs_5bVLc
@@ -7,21 +7,28 @@
  *
  * Setup (Project Settings -> Script Properties):
  *   SHEETS_WEBHOOK_SECRET = <long random secret matching Vercel env var>
- *   SHEET_TAB_NAME        = Signups   (optional, defaults to "Signups")
- *   DISPLAY_TIMEZONE      = Asia/Kolkata (optional, defaults to "Asia/Kolkata")
+ *   SHEET_TAB_NAME        = Signups       (optional, defaults to "Signups")
+ *   DISPLAY_TIMEZONE      = Asia/Kolkata  (optional, defaults to "Asia/Kolkata")
+ *
+ * One-time Authorization:
+ *   Select "authorizeAndCheckGmail" in the editor toolbar and click Run to approve
+ *   the "Send email as you" permission (MailApp does NOT request inbox read/delete access).
  *
  * Deploy as Web App:
- *   Execute as: Me (the sheet owner)
+ *   Execute as: Me (the sheet owner — sends welcome emails from this Google account)
  *   Who has access: Anyone (requests are verified via SHEETS_WEBHOOK_SECRET)
  */
 
 var DEFAULT_SHEET_TAB_NAME = 'Signups';
 var DEFAULT_DISPLAY_TIMEZONE = 'Asia/Kolkata';
+var DEFAULT_SENDER_NAME = "Principal's School Management System";
+var WELCOME_EMAIL_SUBJECT = 'Welcome to Principal’s School Management System!';
 var STALE_EMAIL_LOCK_MS = 120000; // 2 minutes
 var SCRIPT_LOCK_WAIT_MS = 25000;
 
 // Columns A-H match the original Signups sheet format.
 // Columns I-T store server-side status, retry state, and atomic locks.
+// Keeping column N's existing header preserves full compatibility with existing Signups sheets.
 var CORE_HEADERS = [
   'Firebase User ID',
   'Full Name',
@@ -65,7 +72,7 @@ var COL = {
   SHEETS_STATUS: 11,
   EMAIL_STATUS: 12,
   EMAIL_ATTEMPTS: 13,
-  RESEND_ID: 14,
+  RESEND_ID: 14, // Reused for Gmail message ref (e.g. gmail:<uid>:<timestamp>) without renaming column
   EMAIL_DETAILS: 15,
   LAST_ERROR: 16,
   LAST_WEBHOOK: 17,
@@ -73,6 +80,33 @@ var COL = {
   UPDATED_UTC: 19,
   EMAIL_LOCK: 20,
 };
+
+/**
+ * Run this once manually from the Apps Script editor to authorize MailApp
+ * ("Send email as you") and verify your remaining daily Gmail sending quota.
+ */
+function authorizeAndCheckGmail() {
+  var remaining = MailApp.getRemainingDailyQuota();
+  var owner = '';
+  try {
+    owner = Session.getEffectiveUser().getEmail() || '';
+  } catch (_err) {
+    owner = '';
+  }
+  var info = getOrEnsureSheet(false);
+  var message =
+    'Gmail (MailApp) authorized. Owner: ' +
+    (owner || 'connected account') +
+    ' | Remaining daily quota: ' +
+    remaining +
+    ' | Sheet: ' +
+    info.ss.getName() +
+    ' (tab "' +
+    info.tabName +
+    '")';
+  Logger.log(message);
+  return message;
+}
 
 function doPost(e) {
   try {
@@ -134,14 +168,8 @@ function doPost(e) {
     }
 
     try {
-      if (action === 'record_and_claim') {
-        return handleRecordAndClaim(payload);
-      }
-      if (action === 'finalize_email') {
-        return handleFinalizeEmail(payload);
-      }
-      if (action === 'apply_email_event') {
-        return handleApplyEmailEvent(payload);
+      if (action === 'record_and_send' || action === 'record_and_claim') {
+        return handleRecordAndSend(payload);
       }
       return jsonResponse({ ok: false, code: 'unknown_action', error: 'Unknown action: ' + action });
     } finally {
@@ -159,7 +187,7 @@ function doPost(e) {
 function doGet() {
   return jsonResponse({
     ok: true,
-    service: 'Principal LMS Signup Automation Apps Script',
+    service: 'Principal LMS Signup Automation Apps Script (Gmail / MailApp)',
     note: 'Use authenticated POST requests from Vercel /api/* routes.',
   });
 }
@@ -186,7 +214,8 @@ function getConfig() {
   var tabName = String(props.getProperty('SHEET_TAB_NAME') || '').trim() || DEFAULT_SHEET_TAB_NAME;
   var timezone = String(props.getProperty('DISPLAY_TIMEZONE') || '').trim() || DEFAULT_DISPLAY_TIMEZONE;
   var sheetId = String(props.getProperty('SHEET_ID') || '').trim();
-  return { tabName: tabName, timezone: timezone, sheetId: sheetId };
+  var senderName = String(props.getProperty('WELCOME_EMAIL_SENDER_NAME') || '').trim() || DEFAULT_SENDER_NAME;
+  return { tabName: tabName, timezone: timezone, sheetId: sheetId, senderName: senderName };
 }
 
 function openSpreadsheet() {
@@ -217,6 +246,15 @@ function unescapeCell(value) {
     return str.slice(1);
   }
   return str.trim();
+}
+
+function escapeHtml(input) {
+  return String(input == null ? '' : input)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function formatIstTimestamp(dateObj, tz) {
@@ -302,6 +340,112 @@ function computeOverallStatus(sheetsStatus, emailStatus) {
   return 'processing';
 }
 
+function getEffectiveSenderEmail() {
+  try {
+    return String(Session.getEffectiveUser().getEmail() || '').trim();
+  } catch (_err) {
+    return '';
+  }
+}
+
+function isValidEmailAddress(email) {
+  return /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/.test(String(email || '').trim());
+}
+
+function buildWelcomeEmailContent(rec, appBaseUrl) {
+  var safeName = escapeHtml(rec.fullName);
+  var safeEmail = escapeHtml(rec.email);
+  var safeMethod = escapeHtml(rec.registrationMethod);
+  var safeSchool = escapeHtml(rec.schoolName);
+  var safeDate = escapeHtml(rec.registrationDate);
+  var safeTime = escapeHtml(rec.registrationTime);
+  var safeStatus = escapeHtml(rec.accountStatus);
+  var isPending = String(rec.accountStatus || '').toLowerCase().indexOf('pending') !== -1;
+
+  var cleanUrl = String(appBaseUrl || '').trim();
+  var safeUrl = /^https?:\/\//i.test(cleanUrl) ? escapeHtml(cleanUrl) : '';
+
+  var approvalCopy = isPending
+    ? 'Your account is currently <strong>Pending Administrator Approval</strong>. Your School Administrator will assign your institutional role (Principal, Teacher, or Accounts Staff) under School Settings &rarr; Users &amp; Role Permissions. Once approved, sign in again to access your school workspace.'
+    : 'Your account is <strong>' + safeStatus + '</strong>. You can sign in directly to your assigned school workspace using your institutional Google account.';
+
+  var approvalPlain = isPending
+    ? 'Account Approval Status: Pending Administrator Approval. Your School Administrator will assign your institutional role (Principal, Teacher, or Accounts Staff) shortly.'
+    : 'Account Approval Status: ' + rec.accountStatus + '. You can sign in directly to your assigned school workspace.';
+
+  var ctaHtml = safeUrl
+    ? '<div style="margin-top:24px;text-align:center;">' +
+      '<a href="' + safeUrl + '" style="display:inline-block;padding:12px 24px;background-color:#0f766e;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;border-radius:8px;">' +
+      'Open School Management System</a></div>'
+    : '';
+
+  var html =
+    '<!doctype html>' +
+    '<html lang="en">' +
+    '<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />' +
+    '<title>' + escapeHtml(WELCOME_EMAIL_SUBJECT) + '</title></head>' +
+    '<body style="margin:0;padding:0;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">' +
+    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f8fafc;padding:32px 16px;">' +
+    '<tr><td align="center">' +
+    '<table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">' +
+    '<tr><td style="background-color:#0f172a;padding:28px 32px;">' +
+    '<div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#2dd4bf;font-weight:700;">School Command Centre</div>' +
+    '<h1 style="margin:8px 0 0 0;font-size:22px;line-height:1.3;color:#ffffff;font-weight:700;">Principal&rsquo;s School Management System</h1>' +
+    '</td></tr>' +
+    '<tr><td style="padding:32px;">' +
+    '<p style="margin:0 0 16px 0;font-size:16px;font-weight:600;color:#0f172a;">Dear ' + safeName + ',</p>' +
+    '<p style="margin:0 0 16px 0;font-size:14px;line-height:1.65;color:#334155;">' +
+    'Welcome! Your registration with <strong>Principal&rsquo;s School Management System</strong> was completed successfully, and your signup details have been securely recorded in our system.</p>' +
+    '<p style="margin:0 0 20px 0;font-size:14px;line-height:1.65;color:#334155;">' +
+    'Principal&rsquo;s School Management System brings your school&rsquo;s five essential operational workflows into one unified platform: the Smart Principal Dashboard, Staff &amp; Teacher Management, Student Performance &amp; Attendance Insights, Parent Complaint &amp; Query Management, and Fee &amp; Financial Overview.</p>' +
+    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 22px 0;background-color:' + (isPending ? '#fffbeb' : '#ecfdf5') + ';border:1px solid ' + (isPending ? '#fde68a' : '#a7f3d0') + ';border-radius:8px;">' +
+    '<tr><td style="padding:16px 18px;font-size:13px;line-height:1.6;color:' + (isPending ? '#78350f' : '#065f46') + ';">' +
+    '<div style="font-weight:700;margin-bottom:4px;">Account Approval Status</div>' +
+    '<div>' + approvalCopy + '</div></td></tr></table>' +
+    '<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#64748b;margin-bottom:8px;">Recorded Registration Summary</div>' +
+    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate;font-size:13px;">' +
+    '<tr><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;width:40%;">Full Name</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-weight:600;">' + safeName + '</td></tr>' +
+    '<tr><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">Registered Email</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;">' + safeEmail + '</td></tr>' +
+    '<tr><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">Registration Method</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;">' + safeMethod + '</td></tr>' +
+    '<tr><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">School</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;">' + safeSchool + '</td></tr>' +
+    '<tr><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">Registration Date</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;">' + safeDate + ' at ' + safeTime + '</td></tr>' +
+    '<tr><td style="padding:10px 14px;color:#64748b;">Account Status</td><td style="padding:10px 14px;color:#0f172a;font-weight:600;">' + safeStatus + '</td></tr>' +
+    '</table>' +
+    ctaHtml +
+    '</td></tr>' +
+    '<tr><td style="background-color:#f8fafc;padding:18px 32px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;line-height:1.5;">' +
+    'This is an automated confirmation email sent upon first-time account registration in Principal&rsquo;s School Management System. If you did not initiate this registration, please contact your School Administrator.' +
+    '</td></tr></table></td></tr></table></body></html>';
+
+  var textLines = [
+    'Dear ' + rec.fullName + ',',
+    '',
+    'Welcome! Your registration with Principal’s School Management System was completed successfully, and your signup details have been securely recorded.',
+    '',
+    'About Principal’s School Management System:',
+    'A unified command centre covering the Smart Principal Dashboard, Staff & Teacher Management, Student Performance & Attendance Insights, Parent Complaint & Query Management, and Fee & Financial Overview.',
+    '',
+    approvalPlain,
+    '',
+    'Recorded Registration Summary:',
+    '- Full Name: ' + rec.fullName,
+    '- Registered Email: ' + rec.email,
+    '- Registration Method: ' + rec.registrationMethod,
+    '- School: ' + rec.schoolName,
+    '- Registration Date: ' + rec.registrationDate + ' at ' + rec.registrationTime,
+    '- Account Status: ' + rec.accountStatus,
+  ];
+  if (safeUrl) {
+    textLines.push('');
+    textLines.push('Sign in: ' + cleanUrl);
+  }
+  textLines.push('');
+  textLines.push('Regards,');
+  textLines.push('Principal’s School Management System');
+
+  return { html: html, text: textLines.join('\n') };
+}
+
 function getOrEnsureSheet(createIfMissing) {
   var cfg = getConfig();
   var ss = openSpreadsheet();
@@ -383,18 +527,6 @@ function findRowByUid(sheet, uid) {
   return -1;
 }
 
-function findRowByResendId(sheet, emailId) {
-  var lastRow = sheet.getLastRow();
-  if (lastRow < 2 || sheet.getMaxColumns() < COL.RESEND_ID) return -1;
-  var values = sheet.getRange(2, COL.RESEND_ID, lastRow - 1, 1).getValues();
-  for (var i = 0; i < values.length; i++) {
-    if (unescapeCell(values[i][0]) === emailId) {
-      return i + 2;
-    }
-  }
-  return -1;
-}
-
 function rowToRecord(rowNum, row, tabName, tz) {
   var safeTz = tz || getConfig().timezone;
   var uid = normalizeUid(row[COL.UID - 1]);
@@ -402,7 +534,7 @@ function rowToRecord(rowNum, row, tabName, tz) {
   var emailStatus = unescapeCell(row[COL.EMAIL_STATUS - 1]) || 'pending';
   var attemptsRaw = Number(row[COL.EMAIL_ATTEMPTS - 1]);
   var emailAttempts = isFinite(attemptsRaw) && attemptsRaw >= 0 ? attemptsRaw : 0;
-  var resendId = unescapeCell(row[COL.RESEND_ID - 1]) || null;
+  var messageRef = unescapeCell(row[COL.RESEND_ID - 1]) || null;
   var emailDetails = unescapeCell(row[COL.EMAIL_DETAILS - 1]) || null;
   var lastError = unescapeCell(row[COL.LAST_ERROR - 1]) || null;
   var lastWebhook = unescapeCell(row[COL.LAST_WEBHOOK - 1]) || null;
@@ -437,7 +569,7 @@ function rowToRecord(rowNum, row, tabName, tz) {
     welcomeEmail: {
       status: emailStatus,
       attempts: emailAttempts,
-      externalId: resendId,
+      externalId: messageRef,
       details: emailDetails,
       errorMessage: lastError,
       lastWebhookEvent: lastWebhook,
@@ -454,6 +586,16 @@ function rowToRecord(rowNum, row, tabName, tz) {
 function handleHealth() {
   var cfg = getConfig();
   var info = getOrEnsureSheet(false);
+  var remainingQuota = null;
+  var gmailError = null;
+  var senderEmail = getEffectiveSenderEmail();
+
+  try {
+    remainingQuota = MailApp.getRemainingDailyQuota();
+  } catch (err) {
+    gmailError = err && err.message ? String(err.message) : String(err);
+  }
+
   return jsonResponse({
     ok: true,
     spreadsheetId: info.ss.getId(),
@@ -464,19 +606,36 @@ function handleHealth() {
     headersError: Boolean(info.headersError),
     rowCount: info.sheet ? Math.max(info.sheet.getLastRow() - 1, 0) : 0,
     displayTimezone: cfg.timezone,
+    emailProvider: 'gmail_apps_script',
+    gmailAuthorized: gmailError === null,
+    gmailRemainingQuota: remainingQuota,
+    gmailSenderEmail: senderEmail || null,
+    gmailError: gmailError,
     message: info.headersMessage,
   });
 }
 
-function handleRecordAndClaim(payload) {
+/**
+ * Atomic single-lock signup recorder + Gmail welcome email sender.
+ * Runs entirely under LockService.getScriptLock() so concurrent logins can never
+ * append duplicate rows or send duplicate welcome emails.
+ */
+function handleRecordAndSend(payload) {
   var uid = String(payload.uid || '').trim();
   if (!/^[a-zA-Z0-9_\-]{1,128}$/.test(uid)) {
     return jsonResponse({ ok: false, code: 'invalid_uid', error: 'Invalid Firebase UID.' });
   }
 
-  var claimEmail = Boolean(payload.claimEmail);
-  var lockToken = String(payload.lockToken || '').trim();
+  var sendEmailFlag =
+    typeof payload.sendEmail === 'boolean'
+      ? payload.sendEmail
+      : typeof payload.claimEmail === 'boolean'
+      ? payload.claimEmail
+      : true;
+  var lockToken = String(payload.lockToken || '').trim() || ('lock_' + Date.now());
+  var appBaseUrl = String(payload.appBaseUrl || '').trim();
   var cfg = getConfig();
+  var senderName = String(payload.senderName || '').trim() || cfg.senderName;
   var info = getOrEnsureSheet(true);
   if (info.headersError) {
     return jsonResponse({ ok: false, code: 'header_mismatch', error: info.headersMessage });
@@ -493,7 +652,6 @@ function handleRecordAndClaim(payload) {
   var rowValues;
 
   if (rowNum === -1) {
-    // Append one canonical row for this Firebase UID.
     var newRow = [
       sanitizeCell(uid),
       sanitizeCell(payload.fullName || 'New User'),
@@ -547,30 +705,103 @@ function handleRecordAndClaim(payload) {
   var emailStatus = unescapeCell(rowValues[COL.EMAIL_STATUS - 1]) || 'pending';
   var existingLock = parseLock(rowValues[COL.EMAIL_LOCK - 1]);
   var isActiveProcessing = emailStatus === 'processing' && existingLock && existingLock.expiresAtMs > nowMs;
-  var emailClaimed = false;
+  var emailSkipped = true;
+  var emailSent = false;
+  var emailError = null;
+  var remainingQuota = null;
 
-  if (claimEmail && lockToken && !isEmailLockedStatus(emailStatus) && !isActiveProcessing) {
+  if (sendEmailFlag && !isEmailLockedStatus(emailStatus) && !isActiveProcessing) {
+    emailSkipped = false;
     var attempts = Number(rowValues[COL.EMAIL_ATTEMPTS - 1]);
     var nextAttempts = (isFinite(attempts) && attempts >= 0 ? attempts : 0) + 1;
     var lockValue = lockToken + '|' + String(nowMs + STALE_EMAIL_LOCK_MS);
+    var recForEmail = rowToRecord(rowNum, rowValues, info.tabName, cfg.timezone);
 
+    // Claim processing state first before calling MailApp.
     sheet.getRange(rowNum, COL.EMAIL_STATUS).setValue('processing');
     sheet.getRange(rowNum, COL.EMAIL_ATTEMPTS).setValue(nextAttempts);
-    sheet.getRange(rowNum, COL.EMAIL_DETAILS).setValue('Sending welcome email via Resend...');
+    sheet.getRange(rowNum, COL.EMAIL_DETAILS).setValue('Sending welcome email via Gmail...');
     sheet.getRange(rowNum, COL.LAST_ERROR).setValue('');
     sheet.getRange(rowNum, COL.UPDATED_IST, 1, 2).setNumberFormat('@');
     sheet.getRange(rowNum, COL.UPDATED_IST).setValue(sanitizeCell(nowIst));
     sheet.getRange(rowNum, COL.UPDATED_UTC).setValue(sanitizeCell(nowUtc));
     sheet.getRange(rowNum, COL.EMAIL_LOCK).setValue(lockValue);
 
-    rowValues[COL.EMAIL_STATUS - 1] = 'processing';
     rowValues[COL.EMAIL_ATTEMPTS - 1] = nextAttempts;
-    rowValues[COL.EMAIL_DETAILS - 1] = 'Sending welcome email via Resend...';
-    rowValues[COL.LAST_ERROR - 1] = '';
+    rowValues[COL.EMAIL_STATUS - 1] = 'processing';
     rowValues[COL.UPDATED_IST - 1] = nowIst;
     rowValues[COL.UPDATED_UTC - 1] = nowUtc;
-    rowValues[COL.EMAIL_LOCK - 1] = lockValue;
-    emailClaimed = true;
+
+    try {
+      if (!isValidEmailAddress(recForEmail.email)) {
+        throw new Error('Invalid recipient email address: "' + recForEmail.email + '".');
+      }
+
+      remainingQuota = MailApp.getRemainingDailyQuota();
+      if (remainingQuota <= 0) {
+        throw new Error('Gmail daily sending quota exhausted (0 remaining). Retry after quota resets.');
+      }
+
+      var content = buildWelcomeEmailContent(recForEmail, appBaseUrl);
+      MailApp.sendEmail({
+        to: recForEmail.email,
+        subject: WELCOME_EMAIL_SUBJECT,
+        body: content.text,
+        htmlBody: content.html,
+        name: senderName,
+      });
+
+      var finishDate = new Date();
+      var finishUtc = finishDate.toISOString();
+      var finishIst = formatIstTimestamp(finishDate, cfg.timezone);
+      var senderEmail = getEffectiveSenderEmail();
+      var messageRef = 'gmail:' + uid + ':' + finishDate.getTime();
+      var details =
+        'Sent via Gmail (MailApp)' +
+        (senderEmail ? ' from ' + senderEmail : '') +
+        '.';
+
+      sheet.getRange(rowNum, COL.EMAIL_STATUS).setValue('completed');
+      sheet.getRange(rowNum, COL.RESEND_ID).setValue(sanitizeCell(messageRef));
+      sheet.getRange(rowNum, COL.EMAIL_DETAILS).setValue(sanitizeCell(details));
+      sheet.getRange(rowNum, COL.LAST_ERROR).setValue('');
+      sheet.getRange(rowNum, COL.LAST_WEBHOOK).setValue('mailapp.sent');
+      sheet.getRange(rowNum, COL.UPDATED_IST, 1, 2).setNumberFormat('@');
+      sheet.getRange(rowNum, COL.UPDATED_IST).setValue(sanitizeCell(finishIst));
+      sheet.getRange(rowNum, COL.UPDATED_UTC).setValue(sanitizeCell(finishUtc));
+      sheet.getRange(rowNum, COL.EMAIL_LOCK).setValue('');
+
+      rowValues[COL.EMAIL_STATUS - 1] = 'completed';
+      rowValues[COL.RESEND_ID - 1] = messageRef;
+      rowValues[COL.EMAIL_DETAILS - 1] = details;
+      rowValues[COL.LAST_ERROR - 1] = '';
+      rowValues[COL.LAST_WEBHOOK - 1] = 'mailapp.sent';
+      rowValues[COL.UPDATED_IST - 1] = finishIst;
+      rowValues[COL.UPDATED_UTC - 1] = finishUtc;
+      rowValues[COL.EMAIL_LOCK - 1] = '';
+      emailSent = true;
+      remainingQuota = Math.max(remainingQuota - 1, 0);
+    } catch (sendErr) {
+      var errDate = new Date();
+      var errUtc = errDate.toISOString();
+      var errIst = formatIstTimestamp(errDate, cfg.timezone);
+      emailError = (sendErr && sendErr.message ? String(sendErr.message) : String(sendErr)).slice(0, 600);
+
+      sheet.getRange(rowNum, COL.EMAIL_STATUS).setValue('failed');
+      sheet.getRange(rowNum, COL.EMAIL_DETAILS).setValue('');
+      sheet.getRange(rowNum, COL.LAST_ERROR).setValue(sanitizeCell(emailError));
+      sheet.getRange(rowNum, COL.UPDATED_IST, 1, 2).setNumberFormat('@');
+      sheet.getRange(rowNum, COL.UPDATED_IST).setValue(sanitizeCell(errIst));
+      sheet.getRange(rowNum, COL.UPDATED_UTC).setValue(sanitizeCell(errUtc));
+      sheet.getRange(rowNum, COL.EMAIL_LOCK).setValue('');
+
+      rowValues[COL.EMAIL_STATUS - 1] = 'failed';
+      rowValues[COL.EMAIL_DETAILS - 1] = '';
+      rowValues[COL.LAST_ERROR - 1] = emailError;
+      rowValues[COL.UPDATED_IST - 1] = errIst;
+      rowValues[COL.UPDATED_UTC - 1] = errUtc;
+      rowValues[COL.EMAIL_LOCK - 1] = '';
+    }
   }
 
   var rec = rowToRecord(rowNum, rowValues, info.tabName, cfg.timezone);
@@ -579,156 +810,13 @@ function handleRecordAndClaim(payload) {
   return jsonResponse({
     ok: true,
     deduplicated: deduplicated,
-    emailClaimed: emailClaimed,
-    lockToken: emailClaimed ? lockToken : null,
+    emailSent: emailSent,
+    emailSkipped: emailSkipped,
+    emailError: emailError,
+    remainingDailyQuota: remainingQuota,
     rowNum: rowNum,
     updatedRange: rec.googleSheets.externalId,
     record: rec,
-  });
-}
-
-function handleFinalizeEmail(payload) {
-  var uid = String(payload.uid || '').trim();
-  var lockToken = String(payload.lockToken || '').trim();
-  var okOutcome = Boolean(payload.ok);
-
-  var cfg = getConfig();
-  var info = getOrEnsureSheet(true);
-  if (info.headersError) {
-    return jsonResponse({ ok: false, code: 'header_mismatch', error: info.headersMessage });
-  }
-
-  var sheet = info.sheet;
-  var rowNum = findRowByUid(sheet, uid);
-  if (rowNum === -1) {
-    return jsonResponse({ ok: false, code: 'not_found', error: 'Signup row not found for UID.' });
-  }
-
-  var rowValues = readRowValues(sheet, rowNum);
-  var existingLock = parseLock(rowValues[COL.EMAIL_LOCK - 1]);
-  if (existingLock && lockToken && existingLock.token !== lockToken) {
-    // Another worker took over a stale lease; preserve its state.
-    var currentRec = rowToRecord(rowNum, rowValues, info.tabName, cfg.timezone);
-    delete currentRec.emailLockRaw;
-    return jsonResponse({ ok: true, updated: false, record: currentRec });
-  }
-
-  var now = new Date();
-  var nowUtc = now.toISOString();
-  var nowIst = formatIstTimestamp(now, cfg.timezone);
-
-  var nextStatus = okOutcome ? String(payload.status || 'accepted') : 'failed';
-  var nextMessageId = okOutcome ? sanitizeCell(payload.messageId || '') : rowValues[COL.RESEND_ID - 1];
-  var nextDetails = okOutcome ? sanitizeCell(payload.details || '') : '';
-  var nextError = okOutcome ? '' : sanitizeCell(String(payload.errorMessage || 'Unknown email error').slice(0, 600));
-
-  sheet.getRange(rowNum, COL.EMAIL_STATUS).setValue(sanitizeCell(nextStatus));
-  sheet.getRange(rowNum, COL.RESEND_ID).setValue(nextMessageId);
-  sheet.getRange(rowNum, COL.EMAIL_DETAILS).setValue(nextDetails);
-  sheet.getRange(rowNum, COL.LAST_ERROR).setValue(nextError);
-  sheet.getRange(rowNum, COL.UPDATED_IST, 1, 2).setNumberFormat('@');
-  sheet.getRange(rowNum, COL.UPDATED_IST).setValue(sanitizeCell(nowIst));
-  sheet.getRange(rowNum, COL.UPDATED_UTC).setValue(sanitizeCell(nowUtc));
-  sheet.getRange(rowNum, COL.EMAIL_LOCK).setValue('');
-
-  rowValues[COL.EMAIL_STATUS - 1] = nextStatus;
-  rowValues[COL.RESEND_ID - 1] = nextMessageId;
-  rowValues[COL.EMAIL_DETAILS - 1] = nextDetails;
-  rowValues[COL.LAST_ERROR - 1] = nextError;
-  rowValues[COL.UPDATED_IST - 1] = nowIst;
-  rowValues[COL.UPDATED_UTC - 1] = nowUtc;
-  rowValues[COL.EMAIL_LOCK - 1] = '';
-
-  var rec = rowToRecord(rowNum, rowValues, info.tabName, cfg.timezone);
-  delete rec.emailLockRaw;
-  return jsonResponse({ ok: true, updated: true, record: rec });
-}
-
-function handleApplyEmailEvent(payload) {
-  var emailId = String(payload.emailId || '').trim();
-  var eventType = String(payload.eventType || '').trim();
-  var uidHint = String(payload.uidHint || '').trim();
-  var reason = String(payload.reason || '').trim();
-
-  if (!emailId || !eventType) {
-    return jsonResponse({ ok: false, code: 'invalid_argument', error: 'Missing emailId or eventType.' });
-  }
-
-  var cfg = getConfig();
-  var info = getOrEnsureSheet(false);
-  if (!info.sheet || info.headersError) {
-    return jsonResponse({ ok: true, updated: false });
-  }
-
-  var sheet = info.sheet;
-  ensureSheetColumns(sheet, ALL_HEADERS.length);
-  var rowNum = -1;
-  if (uidHint && /^[a-zA-Z0-9_\-]{1,128}$/.test(uidHint)) {
-    rowNum = findRowByUid(sheet, uidHint);
-  }
-  if (rowNum === -1) {
-    rowNum = findRowByResendId(sheet, emailId);
-  }
-  if (rowNum === -1) {
-    return jsonResponse({ ok: true, updated: false });
-  }
-
-  var rowValues = readRowValues(sheet, rowNum);
-  var prevStatus = unescapeCell(rowValues[COL.EMAIL_STATUS - 1]) || 'pending';
-  var prevDetails = unescapeCell(rowValues[COL.EMAIL_DETAILS - 1]) || '';
-  var prevError = unescapeCell(rowValues[COL.LAST_ERROR - 1]) || '';
-
-  var nextStatus = prevStatus;
-  var nextDetails = prevDetails;
-  var nextError = prevError;
-
-  if (eventType === 'email.delivered') {
-    nextStatus = 'delivered';
-    nextDetails = 'Delivered to recipient mail server (Message ID: ' + emailId + ').';
-    nextError = '';
-  } else if (eventType === 'email.bounced') {
-    if (prevStatus === 'delivered') {
-      return jsonResponse({ ok: true, updated: false, uid: normalizeUid(rowValues[COL.UID - 1]), status: prevStatus });
-    }
-    nextStatus = 'bounced';
-    nextDetails = '';
-    nextError = ('Welcome email bounced' + (reason ? ': ' + reason : ' — verify recipient email address.')).slice(0, 600);
-  } else if (eventType === 'email.complained' || eventType === 'email.failed') {
-    if (prevStatus === 'delivered') {
-      return jsonResponse({ ok: true, updated: false, uid: normalizeUid(rowValues[COL.UID - 1]), status: prevStatus });
-    }
-    nextStatus = 'failed';
-    nextDetails = '';
-    nextError = ('Resend event ' + eventType + (reason ? ': ' + reason : '')).slice(0, 600);
-  } else if (eventType === 'email.delivery_delayed') {
-    if (prevStatus === 'delivered' || prevStatus === 'bounced') {
-      return jsonResponse({ ok: true, updated: false, uid: normalizeUid(rowValues[COL.UID - 1]), status: prevStatus });
-    }
-    nextDetails = 'Delivery delayed by recipient server (Message ID: ' + emailId + ').';
-  } else {
-    return jsonResponse({ ok: true, updated: false, uid: normalizeUid(rowValues[COL.UID - 1]), status: prevStatus });
-  }
-
-  var now = new Date();
-  var nowUtc = now.toISOString();
-  var nowIst = formatIstTimestamp(now, cfg.timezone);
-
-  sheet.getRange(rowNum, COL.EMAIL_STATUS).setValue(sanitizeCell(nextStatus));
-  if (!unescapeCell(rowValues[COL.RESEND_ID - 1])) {
-    sheet.getRange(rowNum, COL.RESEND_ID).setValue(sanitizeCell(emailId));
-  }
-  sheet.getRange(rowNum, COL.EMAIL_DETAILS).setValue(sanitizeCell(nextDetails));
-  sheet.getRange(rowNum, COL.LAST_ERROR).setValue(sanitizeCell(nextError));
-  sheet.getRange(rowNum, COL.LAST_WEBHOOK).setValue(sanitizeCell(eventType));
-  sheet.getRange(rowNum, COL.UPDATED_IST, 1, 2).setNumberFormat('@');
-  sheet.getRange(rowNum, COL.UPDATED_IST).setValue(sanitizeCell(nowIst));
-  sheet.getRange(rowNum, COL.UPDATED_UTC).setValue(sanitizeCell(nowUtc));
-
-  return jsonResponse({
-    ok: true,
-    updated: true,
-    uid: normalizeUid(rowValues[COL.UID - 1]),
-    status: nextStatus,
   });
 }
 

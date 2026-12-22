@@ -24,7 +24,7 @@ import { executeSignupAutomationWorkflow } from './_lib/workflowEngine';
  * Security:
  * - Verifies Firebase ID token strictly on the server (no service-account key required).
  * - Reads users/{uid} via Firestore REST API using the caller's own token (obeys firestore.rules).
- * - Writes one UID-deduplicated row via Google Apps Script Web App and sends one Resend welcome email.
+ * - Writes one UID-deduplicated row via Google Apps Script Web App and sends one Gmail (MailApp) welcome email.
  */
 export default async function handler(req: VercelLikeRequest, res: VercelLikeResponse) {
   if (req.method !== 'POST') {

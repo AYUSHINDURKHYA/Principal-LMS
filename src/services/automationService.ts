@@ -106,7 +106,7 @@ export async function checkSignupAutomationHealth(): Promise<AutomationHealthSta
     if (!contentType.includes('application/json')) {
       return {
         runtime: 'vercel_serverless',
-        architecture: 'spark_apps_script_resend',
+        architecture: 'spark_apps_script_gmail',
         deployed: false,
         appsScriptConfigured: false,
         appsScriptSecretConfigured: false,
@@ -114,16 +114,16 @@ export async function checkSignupAutomationHealth(): Promise<AutomationHealthSta
         googleSheetId: DEFAULT_SHEET_ID,
         googleSheetTabName: 'Signups',
         googleSheetAccessStatus: 'unconfigured',
-        resendApiKeyConfigured: false,
-        resendFromEmailConfigured: false,
-        resendWebhookSecretConfigured: false,
+        gmailConfigured: false,
+        gmailRemainingQuota: null,
+        appBaseUrlConfigured: false,
         cronSecretConfigured: false,
         displayTimezone: 'Asia/Kolkata',
         firestoreDatabaseId: FIRESTORE_DATABASE_ID,
         missingRequirements: [
           'Vercel Serverless API routes (/api/*) are not reachable on this host yet. Deploy this project to Vercel (Firebase Spark plan supported — zero service-account keys or Blaze upgrade needed).',
-          'Deploy the bound Google Apps Script Web App from google-apps-script/SignupAutomation.gs and save GOOGLE_APPS_SCRIPT_WEB_APP_URL and SHEETS_WEBHOOK_SECRET in Vercel.',
-          'Configure RESEND_API_KEY, RESEND_FROM_EMAIL, APP_BASE_URL, and CRON_SECRET in Vercel Environment Variables.',
+          'Deploy the bound Google Apps Script Web App from google-apps-script/SignupAutomation.gs, run authorizeAndCheckGmail once to approve Gmail sending, and save GOOGLE_APPS_SCRIPT_WEB_APP_URL and SHEETS_WEBHOOK_SECRET in Vercel.',
+          'Optionally configure APP_BASE_URL, WELCOME_EMAIL_SENDER_NAME, and CRON_SECRET in Vercel Environment Variables.',
         ],
       };
     }
@@ -132,7 +132,7 @@ export async function checkSignupAutomationHealth(): Promise<AutomationHealthSta
       const errData = (await resp.json().catch(() => ({}))) as { error?: string };
       return {
         runtime: 'vercel_serverless',
-        architecture: 'spark_apps_script_resend',
+        architecture: 'spark_apps_script_gmail',
         deployed: true,
         appsScriptConfigured: false,
         appsScriptSecretConfigured: false,
@@ -140,9 +140,9 @@ export async function checkSignupAutomationHealth(): Promise<AutomationHealthSta
         googleSheetId: DEFAULT_SHEET_ID,
         googleSheetTabName: 'Signups',
         googleSheetAccessStatus: 'error',
-        resendApiKeyConfigured: false,
-        resendFromEmailConfigured: false,
-        resendWebhookSecretConfigured: false,
+        gmailConfigured: false,
+        gmailRemainingQuota: null,
+        appBaseUrlConfigured: false,
         cronSecretConfigured: false,
         displayTimezone: 'Asia/Kolkata',
         firestoreDatabaseId: FIRESTORE_DATABASE_ID,
@@ -156,7 +156,7 @@ export async function checkSignupAutomationHealth(): Promise<AutomationHealthSta
   } catch (err) {
     return {
       runtime: 'vercel_serverless',
-      architecture: 'spark_apps_script_resend',
+      architecture: 'spark_apps_script_gmail',
       deployed: false,
       appsScriptConfigured: false,
       appsScriptSecretConfigured: false,
@@ -164,9 +164,9 @@ export async function checkSignupAutomationHealth(): Promise<AutomationHealthSta
       googleSheetId: DEFAULT_SHEET_ID,
       googleSheetTabName: 'Signups',
       googleSheetAccessStatus: 'unconfigured',
-      resendApiKeyConfigured: false,
-      resendFromEmailConfigured: false,
-      resendWebhookSecretConfigured: false,
+      gmailConfigured: false,
+      gmailRemainingQuota: null,
+      appBaseUrlConfigured: false,
       cronSecretConfigured: false,
       displayTimezone: 'Asia/Kolkata',
       firestoreDatabaseId: FIRESTORE_DATABASE_ID,

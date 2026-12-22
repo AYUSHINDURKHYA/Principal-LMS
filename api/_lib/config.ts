@@ -81,15 +81,16 @@ export function hasAppsScriptCredentials(): boolean {
   return cfg.urlValid && cfg.webhookSecret.length > 0;
 }
 
-export function getResendConfig() {
-  const apiKey = (process.env.RESEND_API_KEY || '').trim();
-  const fromEmail = (process.env.RESEND_FROM_EMAIL || '').trim();
-  const appBaseUrl = (process.env.APP_BASE_URL || '').trim();
-  return { apiKey, fromEmail, appBaseUrl };
+export const DEFAULT_WELCOME_EMAIL_SENDER_NAME = "Principal's School Management System";
+
+export function getAppBaseUrl(): string {
+  return (process.env.APP_BASE_URL || '').trim();
 }
 
-export function getResendWebhookSecret(): string {
-  return (process.env.RESEND_WEBHOOK_SECRET || '').trim();
+export function getWelcomeEmailSenderName(): string {
+  return (
+    (process.env.WELCOME_EMAIL_SENDER_NAME || '').trim() || DEFAULT_WELCOME_EMAIL_SENDER_NAME
+  );
 }
 
 export function getCronSecret(): string {

@@ -52,29 +52,23 @@ export interface GoogleSheetAccessCheck {
   headersValid: boolean;
   rowCount?: number;
   message: string;
+  emailProvider?: 'gmail_apps_script';
+  gmailAuthorized?: boolean;
+  gmailRemainingQuota?: number | null;
+  gmailSenderEmail?: string | null;
+  gmailError?: string | null;
 }
 
-export interface RecordAndClaimResult {
+export interface RecordAndSendResult {
   ok: true;
   deduplicated: boolean;
-  emailClaimed: boolean;
-  lockToken: string | null;
+  emailSent: boolean;
+  emailSkipped: boolean;
+  emailError: string | null;
+  remainingDailyQuota: number | null;
   rowNum: number;
   updatedRange: string;
   record: LedgerRecord;
-}
-
-export interface FinalizeEmailResult {
-  ok: true;
-  updated: boolean;
-  record: LedgerRecord;
-}
-
-export interface ApplyEmailEventResult {
-  ok: true;
-  updated: boolean;
-  uid?: string;
-  status?: AutomationTaskStatus;
 }
 
 interface AppsScriptErrorResponse {
@@ -229,6 +223,11 @@ export async function verifyGoogleSheetAccess(): Promise<GoogleSheetAccessCheck>
       headersValid: boolean;
       headersError?: boolean;
       rowCount: number;
+      emailProvider?: 'gmail_apps_script';
+      gmailAuthorized?: boolean;
+      gmailRemainingQuota?: number | null;
+      gmailSenderEmail?: string | null;
+      gmailError?: string | null;
       message: string;
     }>('health');
 
@@ -238,6 +237,12 @@ export async function verifyGoogleSheetAccess(): Promise<GoogleSheetAccessCheck>
         tabExists: res.tabExists,
         headersValid: false,
         rowCount: res.rowCount,
+        emailProvider: res.emailProvider,
+        gmailAuthorized: res.gmailAuthorized,
+        gmailRemainingQuota:
+          typeof res.gmailRemainingQuota === 'number' ? res.gmailRemainingQuota : null,
+        gmailSenderEmail: res.gmailSenderEmail || null,
+        gmailError: res.gmailError || null,
         message: res.message,
       };
     }
@@ -247,6 +252,12 @@ export async function verifyGoogleSheetAccess(): Promise<GoogleSheetAccessCheck>
       tabExists: res.tabExists,
       headersValid: res.headersValid,
       rowCount: res.rowCount,
+      emailProvider: res.emailProvider,
+      gmailAuthorized: res.gmailAuthorized,
+      gmailRemainingQuota:
+        typeof res.gmailRemainingQuota === 'number' ? res.gmailRemainingQuota : null,
+      gmailSenderEmail: res.gmailSenderEmail || null,
+      gmailError: res.gmailError || null,
       message: `${res.message} (${res.rowCount} signup row(s) recorded in "${res.tabName || tabName}").`,
     };
   } catch (err: unknown) {
@@ -279,37 +290,20 @@ export async function verifyGoogleSheetAccess(): Promise<GoogleSheetAccessCheck>
   }
 }
 
-export async function recordSignupAndClaimEmail(params: {
+export async function recordAndSendSignup(params: {
   payload: NormalizedSignupPayload;
-  claimEmail: boolean;
+  sendEmail: boolean;
   lockToken: string;
-}): Promise<RecordAndClaimResult> {
-  return callAppsScript<RecordAndClaimResult>('record_and_claim', {
+  appBaseUrl?: string;
+  senderName?: string;
+}): Promise<RecordAndSendResult> {
+  return callAppsScript<RecordAndSendResult>('record_and_send', {
     ...params.payload,
-    claimEmail: params.claimEmail,
+    sendEmail: params.sendEmail,
     lockToken: params.lockToken,
+    appBaseUrl: params.appBaseUrl || '',
+    senderName: params.senderName || '',
   });
-}
-
-export async function finalizeEmailInSheet(params: {
-  uid: string;
-  lockToken: string;
-  ok: boolean;
-  status?: AutomationTaskStatus;
-  messageId?: string;
-  details?: string;
-  errorMessage?: string;
-}): Promise<FinalizeEmailResult> {
-  return callAppsScript<FinalizeEmailResult>('finalize_email', params);
-}
-
-export async function applyEmailEventInSheet(params: {
-  emailId: string;
-  eventType: string;
-  uidHint?: string;
-  reason?: string;
-}): Promise<ApplyEmailEventResult> {
-  return callAppsScript<ApplyEmailEventResult>('apply_email_event', params);
 }
 
 export async function getAutomationRecordFromSheet(uid: string): Promise<LedgerRecord | null> {

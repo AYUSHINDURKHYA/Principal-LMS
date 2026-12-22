@@ -1,54 +1,32 @@
 import crypto from 'crypto';
-import type { NormalizedSignupPayload } from './config';
 import {
-  isTransientResendError,
-  sendWelcomeEmailViaResend,
-  type WelcomeEmailResult,
-} from './emailService';
+  getAppBaseUrl,
+  getWelcomeEmailSenderName,
+  type NormalizedSignupPayload,
+} from './config';
 import {
-  applyEmailEventInSheet,
-  finalizeEmailInSheet,
   isTransientAppsScriptError,
   listPendingAutomationRecordsFromSheet,
-  recordSignupAndClaimEmail,
-  type ApplyEmailEventResult,
+  recordAndSendSignup,
   type AutomationOverallStatus,
   type AutomationTaskStatus,
-  type FinalizeEmailResult,
   type LedgerRecord,
-  type RecordAndClaimResult,
+  type RecordAndSendResult,
 } from './sheetsService';
 
 export interface WorkflowExecutors {
-  recordAndClaim: (params: {
+  recordAndSend: (params: {
     payload: NormalizedSignupPayload;
-    claimEmail: boolean;
+    sendEmail: boolean;
     lockToken: string;
-  }) => Promise<RecordAndClaimResult>;
-  sendEmail: (payload: NormalizedSignupPayload) => Promise<WelcomeEmailResult>;
-  finalizeEmail: (params: {
-    uid: string;
-    lockToken: string;
-    ok: boolean;
-    status?: AutomationTaskStatus;
-    messageId?: string;
-    details?: string;
-    errorMessage?: string;
-  }) => Promise<FinalizeEmailResult>;
-  applyEmailEvent: (params: {
-    emailId: string;
-    eventType: string;
-    uidHint?: string;
-    reason?: string;
-  }) => Promise<ApplyEmailEventResult>;
+    appBaseUrl?: string;
+    senderName?: string;
+  }) => Promise<RecordAndSendResult>;
   listPending: (limit?: number) => Promise<{ totalScanned: number; records: LedgerRecord[] }>;
 }
 
 const DEFAULT_EXECUTORS: WorkflowExecutors = {
-  recordAndClaim: recordSignupAndClaimEmail,
-  sendEmail: sendWelcomeEmailViaResend,
-  finalizeEmail: finalizeEmailInSheet,
-  applyEmailEvent: applyEmailEventInSheet,
+  recordAndSend: recordAndSendSignup,
   listPending: listPendingAutomationRecordsFromSheet,
 };
 
@@ -148,10 +126,9 @@ export interface WorkflowExecutionSummary {
 }
 
 /**
- * Zero-key signup automation workflow backed by Google Apps Script Web App + Resend API.
- * 1. Atomically records/deduplicates the signup row in the Signups sheet and claims the email lock.
- * 2. If claimed, sends exactly one welcome email via Resend (Idempotency-Key: signup-welcome-<uid>).
- * 3. Writes the final email status (accepted or failed) back into the Signups sheet ledger.
+ * Zero-key signup automation workflow backed by Google Apps Script Web App + Gmail (MailApp).
+ * Under a single LockService script lock, Apps Script deduplicates/appends the Signups row
+ * and sends at most one welcome email using the script owner's Gmail account.
  */
 export async function executeSignupAutomationWorkflow(params: {
   payload: NormalizedSignupPayload;
@@ -161,15 +138,19 @@ export async function executeSignupAutomationWorkflow(params: {
   const { payload, target = 'all', executors = DEFAULT_EXECUTORS } = params;
   const shouldAttemptEmail = target === 'all' || target === 'welcomeEmail';
   const candidateLockToken = crypto.randomUUID();
+  const appBaseUrl = getAppBaseUrl();
+  const senderName = getWelcomeEmailSenderName();
 
-  let claimResult: RecordAndClaimResult;
+  let sendResult: RecordAndSendResult;
   try {
-    claimResult = await withTransientRetry(
+    sendResult = await withTransientRetry(
       () =>
-        executors.recordAndClaim({
+        executors.recordAndSend({
           payload,
-          claimEmail: shouldAttemptEmail,
+          sendEmail: shouldAttemptEmail,
           lockToken: candidateLockToken,
+          appBaseUrl,
+          senderName,
         }),
       { maxAttempts: 3, baseDelayMs: 600, isTransient: isTransientAppsScriptError }
     );
@@ -187,106 +168,21 @@ export async function executeSignupAutomationWorkflow(params: {
     };
   }
 
-  const sheetStatus: AutomationTaskStatus = claimResult.record.googleSheets?.status || 'completed';
-  const currentEmailStatus: AutomationTaskStatus = claimResult.record.welcomeEmail?.status || 'pending';
+  const sheetStatus: AutomationTaskStatus = sendResult.record.googleSheets?.status || 'completed';
+  const emailStatus: AutomationTaskStatus = sendResult.record.welcomeEmail?.status || 'pending';
+  const emailError = sendResult.emailError || (sendResult.emailSkipped ? sendResult.record.welcomeEmail?.errorMessage || null : null);
 
-  if (!shouldAttemptEmail || !claimResult.emailClaimed || !claimResult.lockToken) {
-    return {
-      uid: payload.uid,
-      overallStatus: computeOverallStatus(sheetStatus, currentEmailStatus),
-      googleSheetsStatus: sheetStatus,
-      welcomeEmailStatus: currentEmailStatus,
-      googleSheetsSkipped: claimResult.deduplicated,
-      welcomeEmailSkipped: true,
-      googleSheetsError: null,
-      welcomeEmailError: claimResult.record.welcomeEmail?.errorMessage || null,
-      record: claimResult.record,
-    };
-  }
-
-  // Always prefer the canonical row timestamp from the Sheet when retrying an earlier signup.
-  const canonicalPayload = ledgerRecordToPayload(claimResult.record);
-
-  try {
-    const emailResult = await withTransientRetry(() => executors.sendEmail(canonicalPayload), {
-      maxAttempts: 3,
-      baseDelayMs: 600,
-      isTransient: isTransientResendError,
-    });
-
-    const finalized = await withTransientRetry(
-      () =>
-        executors.finalizeEmail({
-          uid: payload.uid,
-          lockToken: claimResult.lockToken!,
-          ok: true,
-          status: emailResult.status || 'accepted',
-          messageId: emailResult.messageId,
-          details: emailResult.details,
-        }),
-      { maxAttempts: 3, baseDelayMs: 600, isTransient: isTransientAppsScriptError }
-    );
-
-    const finalEmailStatus = finalized.record.welcomeEmail?.status || emailResult.status || 'accepted';
-    return {
-      uid: payload.uid,
-      overallStatus: computeOverallStatus(sheetStatus, finalEmailStatus),
-      googleSheetsStatus: sheetStatus,
-      welcomeEmailStatus: finalEmailStatus,
-      googleSheetsSkipped: claimResult.deduplicated,
-      welcomeEmailSkipped: false,
-      googleSheetsError: null,
-      welcomeEmailError: null,
-      record: finalized.record,
-    };
-  } catch (err) {
-    const errorMessage = (err instanceof Error ? err.message : String(err)).slice(0, 600);
-    let updatedRecord = claimResult.record;
-
-    try {
-      const finalized = await withTransientRetry(
-        () =>
-          executors.finalizeEmail({
-            uid: payload.uid,
-            lockToken: claimResult.lockToken!,
-            ok: false,
-            errorMessage,
-          }),
-        { maxAttempts: 2, baseDelayMs: 400, isTransient: isTransientAppsScriptError }
-      );
-      updatedRecord = finalized.record;
-    } catch {
-      // Lock expires automatically after 2 minutes so recovery can retry safely.
-    }
-
-    const finalEmailStatus = updatedRecord.welcomeEmail?.status || 'failed';
-    return {
-      uid: payload.uid,
-      overallStatus: computeOverallStatus(sheetStatus, finalEmailStatus),
-      googleSheetsStatus: sheetStatus,
-      welcomeEmailStatus: finalEmailStatus,
-      googleSheetsSkipped: claimResult.deduplicated,
-      welcomeEmailSkipped: false,
-      googleSheetsError: null,
-      welcomeEmailError: errorMessage,
-      record: updatedRecord,
-    };
-  }
-}
-
-export async function applyEmailDeliveryEvent(params: {
-  emailId: string;
-  eventType: string;
-  uidHint?: string;
-  reason?: string;
-  executors?: WorkflowExecutors;
-}): Promise<ApplyEmailEventResult> {
-  const { executors = DEFAULT_EXECUTORS, ...eventPayload } = params;
-  return withTransientRetry(() => executors.applyEmailEvent(eventPayload), {
-    maxAttempts: 3,
-    baseDelayMs: 500,
-    isTransient: isTransientAppsScriptError,
-  });
+  return {
+    uid: payload.uid,
+    overallStatus: computeOverallStatus(sheetStatus, emailStatus),
+    googleSheetsStatus: sheetStatus,
+    welcomeEmailStatus: emailStatus,
+    googleSheetsSkipped: sendResult.deduplicated,
+    welcomeEmailSkipped: sendResult.emailSkipped,
+    googleSheetsError: null,
+    welcomeEmailError: emailError,
+    record: sendResult.record,
+  };
 }
 
 export interface RecoverySummary {

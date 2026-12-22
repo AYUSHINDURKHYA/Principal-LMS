@@ -459,7 +459,7 @@ export type GoogleSheetAccessStatus =
 
 export interface AutomationHealthStatus {
   runtime: 'vercel_serverless';
-  architecture: 'spark_apps_script_resend';
+  architecture: 'spark_apps_script_gmail';
   deployed: boolean;
   appsScriptConfigured: boolean;
   appsScriptSecretConfigured: boolean;
@@ -468,11 +468,10 @@ export interface AutomationHealthStatus {
   googleSheetTabName: string;
   googleSheetAccessStatus?: GoogleSheetAccessStatus;
   googleSheetAccessMessage?: string;
-  resendApiKeyConfigured: boolean;
-  resendFromEmailConfigured: boolean;
-  resendFromEmailPreview?: string;
-  resendWebhookSecretConfigured: boolean;
-  resendWebhookUrl?: string;
+  gmailConfigured: boolean;
+  gmailRemainingQuota?: number | null;
+  gmailSenderEmail?: string;
+  appBaseUrlConfigured?: boolean;
   cronSecretConfigured: boolean;
   displayTimezone: string;
   firestoreDatabaseId: string;
