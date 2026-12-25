@@ -12,3 +12,4 @@ functions/lib/
 *.pem
 firebase-debug.log
 firestore-debug.log
+.data/

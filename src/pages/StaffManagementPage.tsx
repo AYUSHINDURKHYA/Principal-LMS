@@ -693,22 +693,22 @@ export const StaffManagementPage: React.FC = () => {
       ) : null}
       {activeTab === 'directory' && !(loading && data.staff.length === 0) && (
         <section className="surface-card rounded-2xl overflow-hidden">
-          <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
-              <div className="relative flex-1 max-w-xs">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+          <div className="p-3.5 sm:p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-3">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 flex-1">
+              <div className="relative col-span-2 sm:flex-1 sm:min-w-[200px] sm:max-w-xs">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   placeholder="Search staff name, code, role..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-teal-700"
+                  className="w-full pl-8 pr-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-teal-700"
                 />
               </div>
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value as 'all' | 'teaching' | 'non_teaching')}
-                className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                className="w-full sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
               >
                 <option value="all">All Categories</option>
                 <option value="teaching">Teaching Staff</option>
@@ -717,7 +717,7 @@ export const StaffManagementPage: React.FC = () => {
               <select
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
-                className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                className="w-full sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
               >
                 <option value="all">All Departments</option>
                 {departments.map((d) => (
@@ -728,7 +728,7 @@ export const StaffManagementPage: React.FC = () => {
               </select>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={exportStaffCSV}
@@ -765,7 +765,8 @@ export const StaffManagementPage: React.FC = () => {
               No staff records match your current filters.
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -837,6 +838,58 @@ export const StaffManagementPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="md:hidden divide-y divide-slate-200 text-xs">
+              {filteredStaff.map((s) => (
+                <div key={s.id} className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm text-slate-900 truncate">{s.name}</div>
+                      <div className="text-[11px] text-slate-500 font-mono">
+                        {s.employeeCode} · {s.category === 'teaching' ? 'Teaching' : 'Non-Teaching'}
+                      </div>
+                    </div>
+                    <span
+                      className={`font-semibold shrink-0 ${
+                        s.status === 'active'
+                          ? 'text-emerald-700'
+                          : s.status === 'on_leave'
+                          ? 'text-amber-700'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      {s.status === 'active' ? 'Active' : s.status === 'on_leave' ? 'On Leave' : 'Inactive'}
+                    </span>
+                  </div>
+                  <div className="text-slate-700">
+                    {s.designation} · <span className="text-slate-500">{s.department}</span>
+                  </div>
+                  {(s.phone || s.email) && (
+                    <div className="text-[11px] text-slate-500">
+                      {[s.phone, s.email].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
+                  {canManageStaff && (
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditStaff(s)}
+                        className="min-h-[36px] inline-flex items-center gap-1.5 px-3 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteStaff(s)}
+                        className="min-h-[36px] inline-flex items-center gap-1.5 px-3 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            </>
           )}
         </section>
       )}
@@ -885,7 +938,8 @@ export const StaffManagementPage: React.FC = () => {
               No active staff members found. Add staff in the directory to mark daily attendance.
             </div>
           ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -983,6 +1037,89 @@ export const StaffManagementPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <div className="md:hidden divide-y divide-slate-200 text-xs">
+            {activeStaffForAttendance.map((stf) => {
+              const row = attDraft[stf.id] || { status: 'present', arrivalTime: '08:00', remarks: '' };
+              return (
+                <div key={stf.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm text-slate-900 truncate">{stf.name}</div>
+                      <div className="text-[11px] text-slate-500">{stf.designation} · {stf.department}</div>
+                    </div>
+                    {row.status !== 'absent' && (
+                      <input
+                        type="time"
+                        disabled={!canManageStaff}
+                        value={row.arrivalTime}
+                        onChange={(e) =>
+                          setAttDraft((prev) => ({
+                            ...prev,
+                            [stf.id]: { ...row, arrivalTime: e.target.value },
+                          }))
+                        }
+                        className="px-2 py-1 text-[11px] font-mono border border-slate-300 rounded-lg bg-white shrink-0"
+                      />
+                    )}
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(['present', 'late', 'absent', 'half_day'] as AttendanceStatus[]).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        disabled={!canManageStaff}
+                        onClick={() =>
+                          setAttDraft((prev) => ({
+                            ...prev,
+                            [stf.id]: { ...row, status: st },
+                          }))
+                        }
+                        className={`min-h-[40px] px-1 rounded-lg text-xs font-semibold border transition-colors ${
+                          row.status === st
+                            ? st === 'present'
+                              ? 'bg-emerald-700 text-white border-emerald-700'
+                              : st === 'absent'
+                              ? 'bg-red-700 text-white border-red-700'
+                              : 'bg-amber-600 text-white border-amber-600'
+                            : 'bg-white text-slate-600 border-slate-300'
+                        }`}
+                      >
+                        {st === 'present' ? 'Present' : st === 'late' ? 'Late' : st === 'absent' ? 'Absent' : 'Half'}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      disabled={!canManageStaff}
+                      placeholder="Remarks / note..."
+                      value={row.remarks}
+                      onChange={(e) =>
+                        setAttDraft((prev) => ({
+                          ...prev,
+                          [stf.id]: { ...row, remarks: e.target.value },
+                        }))
+                      }
+                      className="flex-1 px-2.5 py-2 text-xs border border-slate-300 rounded-lg"
+                    />
+                    {canManageStaff && row.status === 'absent' && stf.category === 'teaching' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubForm((p) => ({ ...p, date: attDate, absentStaffId: stf.id }));
+                          setSubModalOpen(true);
+                        }}
+                        className="min-h-[38px] px-3 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg whitespace-nowrap"
+                      >
+                        Substitute
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          </>
           )}
         </section>
       )}
@@ -991,13 +1128,13 @@ export const StaffManagementPage: React.FC = () => {
       {activeTab === 'leave' && (
         <section className="surface-card rounded-2xl overflow-hidden">
           <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto no-scrollbar max-w-full">
               {(['all', 'pending', 'approved', 'rejected'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setLeaveFilter(st)}
-                  className={`px-3 py-1 text-xs font-medium rounded-md capitalize ${
+                  className={`shrink-0 min-h-[36px] sm:min-h-0 px-3 py-1 text-xs font-medium rounded-md capitalize ${
                     leaveFilter === st ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                   }`}
                 >
@@ -1227,7 +1364,8 @@ export const StaffManagementPage: React.FC = () => {
               No substitute assignments recorded yet.
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -1324,6 +1462,86 @@ export const StaffManagementPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="md:hidden divide-y divide-slate-200 text-xs">
+              {[...data.substituteAssignments]
+                .sort((a, b) => b.date.localeCompare(a.date))
+                .map((sub) => (
+                  <div key={sub.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-mono text-[11px] text-slate-500">
+                          {formatDisplayDate(sub.date)} · {sub.period}
+                        </div>
+                        <div className="font-semibold text-slate-900 mt-0.5">
+                          {classMap.get(sub.classId) || 'Class'}
+                          {sub.sectionId ? ` - ${sectionMap.get(sub.sectionId) || ''}` : ''} · {sub.subjectName}
+                        </div>
+                      </div>
+                      <span
+                        className={`font-semibold capitalize shrink-0 ${
+                          sub.status === 'completed'
+                            ? 'text-emerald-700'
+                            : sub.status === 'cancelled'
+                            ? 'text-slate-500'
+                            : 'text-amber-700'
+                        }`}
+                      >
+                        {sub.status}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600">
+                      <span className="font-semibold text-teal-800">{sub.substituteStaffName}</span> covering for {sub.absentStaffName}
+                    </div>
+                    {canManageStaff && (
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                        {sub.status === 'assigned' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleUpdateSubstituteStatus(
+                                  sub.id,
+                                  'completed',
+                                  `${sub.substituteStaffName} for ${sub.absentStaffName}`
+                                )
+                              }
+                              className="min-h-[36px] px-3 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg"
+                            >
+                              Complete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleUpdateSubstituteStatus(
+                                  sub.id,
+                                  'cancelled',
+                                  `${sub.substituteStaffName} for ${sub.absentStaffName}`
+                                )
+                              }
+                              className="min-h-[36px] px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg"
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleDeleteSubstitute(
+                              sub.id,
+                              `${sub.substituteStaffName} for ${sub.absentStaffName}`
+                            )
+                          }
+                          className="min-h-[36px] px-3 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+            </div>
+            </>
           )}
         </section>
       )}
@@ -1332,13 +1550,13 @@ export const StaffManagementPage: React.FC = () => {
       {activeTab === 'tasks' && (
         <section className="surface-card rounded-2xl overflow-hidden">
           <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto no-scrollbar max-w-full">
               {(['all', 'pending', 'overdue', 'submitted', 'verified'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setTaskFilter(st)}
-                  className={`px-3 py-1 text-xs font-medium rounded-md capitalize ${
+                  className={`shrink-0 min-h-[36px] sm:min-h-0 px-3 py-1 text-xs font-medium rounded-md capitalize ${
                     taskFilter === st ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                   }`}
                 >
@@ -1370,7 +1588,8 @@ export const StaffManagementPage: React.FC = () => {
           {filteredTasks.length === 0 ? (
             <div className="p-10 text-center text-sm text-slate-500">No academic tasks match this filter.</div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -1448,6 +1667,72 @@ export const StaffManagementPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="md:hidden divide-y divide-slate-200 text-xs">
+              {filteredTasks.map((t) => {
+                const effectiveStatus = getEffectiveTaskStatus(t, today);
+                return (
+                  <div key={t.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm text-slate-900">{t.title}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {t.taskType}
+                          {t.classId ? ` · ${classMap.get(t.classId) || ''}` : ''}
+                          {t.subjectName ? ` · ${t.subjectName}` : ''}
+                        </div>
+                      </div>
+                      <span
+                        className={`font-semibold capitalize shrink-0 ${
+                          effectiveStatus === 'verified'
+                            ? 'text-emerald-700'
+                            : effectiveStatus === 'overdue'
+                            ? 'text-red-700'
+                            : effectiveStatus === 'submitted'
+                            ? 'text-teal-700'
+                            : 'text-amber-700'
+                        }`}
+                      >
+                        {effectiveStatus}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-600">
+                      <span>{t.staffName}</span>
+                      <span className="font-mono">{formatDisplayDate(t.dueDate)}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      {(effectiveStatus === 'pending' || effectiveStatus === 'overdue') && (
+                        <button
+                          type="button"
+                          onClick={() => void handleUpdateTaskStatus(t, 'submitted')}
+                          className="min-h-[36px] px-3 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg"
+                        >
+                          Mark Submitted
+                        </button>
+                      )}
+                      {canManageStaff && effectiveStatus === 'submitted' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleUpdateTaskStatus(t, 'verified')}
+                          className="min-h-[36px] px-3 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg"
+                        >
+                          Verify
+                        </button>
+                      )}
+                      {canManageStaff && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteTask(t)}
+                          className="min-h-[36px] px-3 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            </>
           )}
         </section>
       )}

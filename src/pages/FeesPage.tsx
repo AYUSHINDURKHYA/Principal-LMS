@@ -762,79 +762,79 @@ export const FeesPage: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Financial KPI Strip (INR) */}
-      <StaggerGrid className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <StaggerGrid className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
         <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-4.5 h-full">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+          <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-4.5 h-full">
+            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                 <Layers className="w-3.5 h-3.5" />
               </div>
               Expected Fees
             </div>
-            <div className="mt-2.5 text-xl font-bold font-mono text-slate-900">
+            <div className="mt-2 sm:mt-2.5 text-lg sm:text-xl font-bold font-mono text-slate-900 truncate">
               <AnimatedNumber value={totals.netExpected} formatter={formatINR} />
             </div>
-            <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+            <div className="text-[11px] text-slate-500 mt-0.5 sm:mt-1 tabular-nums truncate">
               Gross {formatINR(totals.grossExpected)}
             </div>
           </div>
         </StaggerItem>
         <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-4.5 h-full">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+          <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-4.5 h-full">
+            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
                 <Wallet className="w-3.5 h-3.5" />
               </div>
               Collected
             </div>
-            <div className="mt-2.5 text-xl font-bold font-mono text-emerald-700">
+            <div className="mt-2 sm:mt-2.5 text-lg sm:text-xl font-bold font-mono text-emerald-700 truncate">
               <AnimatedNumber value={totals.collected} formatter={formatINR} />
             </div>
-            <div className="mt-2 space-y-1">
+            <div className="mt-1.5 sm:mt-2 space-y-1">
               <ProgressMeter percent={totals.pct} colorClass="bg-emerald-600" />
               <div className="text-[11px] text-slate-500 tabular-nums">{totals.pct}% rate</div>
             </div>
           </div>
         </StaggerItem>
         <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-4.5 h-full">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+          <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-4.5 h-full">
+            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-red-50 text-red-700 flex items-center justify-center shrink-0">
                 <IndianRupee className="w-3.5 h-3.5" />
               </div>
               Outstanding
             </div>
-            <div className="mt-2.5 text-xl font-bold font-mono text-red-700">
+            <div className="mt-2 sm:mt-2.5 text-lg sm:text-xl font-bold font-mono text-red-700 truncate">
               <AnimatedNumber value={totals.outstanding} formatter={formatINR} />
             </div>
-            <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+            <div className="text-[11px] text-slate-500 mt-0.5 sm:mt-1 tabular-nums">
               {totals.overdueCount} overdue
             </div>
           </div>
         </StaggerItem>
         <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-4.5 h-full">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+          <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-4.5 h-full">
+            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
                 <Percent className="w-3.5 h-3.5" />
               </div>
               Concessions
             </div>
-            <div className="mt-2.5 text-xl font-bold font-mono text-slate-900">
+            <div className="mt-2 sm:mt-2.5 text-lg sm:text-xl font-bold font-mono text-slate-900 truncate">
               <AnimatedNumber value={totals.concessions} formatter={formatINR} />
             </div>
-            <div className="text-[11px] text-slate-500 mt-1">Waivers &amp; grants</div>
+            <div className="text-[11px] text-slate-500 mt-0.5 sm:mt-1">Waivers &amp; grants</div>
           </div>
         </StaggerItem>
-        <StaggerItem>
-          <div className="surface-card rounded-2xl p-4.5 h-full flex flex-col justify-between bg-slate-50/60">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+        <StaggerItem className="col-span-2 lg:col-span-1">
+          <div className="surface-card rounded-2xl p-3.5 sm:p-4.5 h-full flex flex-col justify-between bg-slate-50/60">
+            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-3.5 h-3.5" />
               </div>
               Access
             </div>
-            <div className="text-xs font-medium text-slate-700 mt-2">
+            <div className="text-xs font-medium text-slate-700 mt-1.5 sm:mt-2">
               {canWriteFinance ? 'Accounts entry enabled.' : 'Read-only overview.'}
             </div>
           </div>
@@ -910,22 +910,22 @@ export const FeesPage: React.FC = () => {
       {/* TAB 1: STUDENT FEE LEDGERS */}
       {activeTab === 'ledgers' && (
         <section className="surface-card rounded-2xl overflow-hidden">
-          <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 flex-1">
-              <div className="relative flex-1 min-w-[200px] max-w-xs">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+          <div className="p-3.5 sm:p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-3">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 flex-1">
+              <div className="relative col-span-2 sm:flex-1 sm:min-w-[200px] sm:max-w-xs">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   placeholder="Search student or admission no..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                  className="w-full pl-8 pr-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-lg"
                 />
               </div>
               <select
                 value={classFilter}
                 onChange={(e) => setClassFilter(e.target.value)}
-                className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                className="w-full sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
               >
                 <option value="all">All Classes</option>
                 {data.classes.map((c) => (
@@ -937,7 +937,7 @@ export const FeesPage: React.FC = () => {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as 'all' | FeePaymentStatus)}
-                className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                className="w-full sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
               >
                 <option value="all">All Statuses</option>
                 <option value="overdue">Overdue</option>
@@ -947,7 +947,7 @@ export const FeesPage: React.FC = () => {
               </select>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -1039,7 +1039,8 @@ export const FeesPage: React.FC = () => {
               No student fee records match these filters.
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -1216,6 +1217,113 @@ export const FeesPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="md:hidden divide-y divide-slate-200 text-xs">
+              {filteredLedgers.map((f) => {
+                const net = Math.max(0, f.expectedAmount - f.concessionAmount);
+                const balance = getFeeBalance(f);
+                const effectiveStatus = getEffectiveFeeStatus(f, today);
+                return (
+                  <div key={f.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm text-slate-900 truncate">{f.studentName}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {classMap.get(f.classId) || 'Class'}
+                          {f.sectionId ? `-${sectionMap.get(f.sectionId) || ''}` : ''} ·{' '}
+                          <span className="font-mono">{f.admissionNo || '—'}</span>
+                        </div>
+                      </div>
+                      <span
+                        className={`font-semibold uppercase text-[11px] shrink-0 ${
+                          effectiveStatus === 'paid'
+                            ? 'text-emerald-700'
+                            : effectiveStatus === 'overdue'
+                            ? 'text-red-700'
+                            : 'text-amber-700'
+                        }`}
+                      >
+                        {effectiveStatus}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 text-[11px] font-mono tabular-nums">
+                      <div>
+                        <div className="text-slate-500 font-sans">Payable</div>
+                        <div className="font-semibold text-slate-900">{formatINR(net)}</div>
+                      </div>
+                      <div>
+                        <div className="text-slate-500 font-sans">Paid</div>
+                        <div className="font-semibold text-emerald-700">{formatINR(f.paidAmount)}</div>
+                      </div>
+                      <div>
+                        <div className="text-slate-500 font-sans">Balance</div>
+                        <div className={`font-bold ${balance > 0 ? 'text-red-700' : 'text-slate-500'}`}>
+                          {formatINR(balance)}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span>Due <span className="font-mono text-slate-700">{formatDisplayDate(f.dueDate)}</span></span>
+                      <span className="capitalize">{f.followUpStatus === 'none' ? '' : f.followUpStatus.replace('_', ' ')}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      {canWriteFinance && balance > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecordPayTarget(f);
+                            setPayForm({
+                              amount: balance,
+                              date: todayISO(),
+                              mode: 'UPI Reference',
+                              referenceNo: '',
+                              instalmentLabel: `Instalment ${(f.transactions?.length || 0) + 1}`,
+                              notes: '',
+                            });
+                          }}
+                          className="min-h-[38px] inline-flex items-center gap-1 px-3 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
+                        >
+                          <IndianRupee className="w-3.5 h-3.5" /> Record Pay
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setHistoryTarget(f)}
+                        className="min-h-[38px] inline-flex items-center gap-1 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg"
+                      >
+                        <Receipt className="w-3.5 h-3.5" /> Receipts ({f.transactions?.length || 0})
+                      </button>
+                      {balance > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenFeeReminder(f)}
+                          className="min-h-[38px] inline-flex items-center gap-1 px-2.5 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg"
+                          aria-label="Copy fee reminder"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {canWriteFinance && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFollowUpTarget(f);
+                            setFollowUpForm({
+                              followUpStatus: f.followUpStatus === 'none' ? 'reminder_sent' : f.followUpStatus,
+                              followUpNotes: f.followUpNotes || '',
+                            });
+                          }}
+                          className="min-h-[38px] inline-flex items-center gap-1 px-2.5 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg"
+                          aria-label="Update follow-up"
+                        >
+                          <PhoneCall className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            </>
           )}
         </section>
       )}
@@ -1226,7 +1334,7 @@ export const FeesPage: React.FC = () => {
           <section className="surface-card rounded-2xl p-5">
             <h2 className="font-display text-sm font-bold text-slate-900">Collection vs. Dues</h2>
             <p className="text-xs text-slate-500 mb-4 mt-0.5">Live INR totals by class.</p>
-            <div className="h-64 w-full">
+            <div className="h-56 sm:h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={classSummaryRows} margin={{ top: 10, right: 12, left: 6, bottom: 0 }}>
                   <defs>
@@ -1257,7 +1365,7 @@ export const FeesPage: React.FC = () => {
           </section>
 
           <section className="surface-card rounded-2xl overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -1316,6 +1424,30 @@ export const FeesPage: React.FC = () => {
                 </tfoot>
               </table>
             </div>
+            <div className="md:hidden divide-y divide-slate-200 text-xs">
+              {classSummaryRows.map((row) => (
+                <div key={row.classId} className="p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-sm text-slate-900">{row.className}</span>
+                    <span className="font-mono font-bold text-slate-900 tabular-nums">{row.pct}%</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                    <div>
+                      <div className="text-slate-500 font-sans">Expected</div>
+                      <div>{formatINR(row.expected)}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500 font-sans">Collected</div>
+                      <div className="text-emerald-700 font-semibold">{formatINR(row.collected)}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500 font-sans">Due</div>
+                      <div className="text-red-700 font-semibold">{formatINR(row.outstanding)}</div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </section>
         </div>
       )}
@@ -1323,7 +1455,7 @@ export const FeesPage: React.FC = () => {
       {/* TAB 3: FEE STRUCTURE MANAGEMENT */}
       {activeTab === 'structures' && (
         <section className="surface-card rounded-2xl overflow-hidden">
-          <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-3">
+          <div className="p-3.5 sm:p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">Class-Wise Annual Fee Structures (INR)</h2>
               <p className="text-xs text-slate-500">Tuition, transport &amp; lab schedules.</p>
@@ -1365,7 +1497,8 @@ export const FeesPage: React.FC = () => {
           {data.feeStructures.length === 0 ? (
             <div className="p-10 text-center text-sm text-slate-500">No fee structures configured yet.</div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -1413,6 +1546,37 @@ export const FeesPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="md:hidden divide-y divide-slate-200 text-xs">
+              {data.feeStructures.map((fs) => (
+                <div key={fs.id} className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-sm text-slate-900">{fs.className}</div>
+                      <div className="text-[11px] text-slate-500">{fs.academicSession} · {fs.instalmentsCount} instalments</div>
+                    </div>
+                    <div className="font-mono font-bold text-sm text-slate-900 tabular-nums">
+                      {formatINR(fs.totalAnnualFee)}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                    <span>Tuition {formatINR(fs.tuitionFee)} · Transport {formatINR(fs.transportFee || 0)}</span>
+                    <span className="font-mono">Due {formatDisplayDate(fs.dueDate)}</span>
+                  </div>
+                  {canWriteFinance && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteStructure(fs.id, fs.className)}
+                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            </>
           )}
         </section>
       )}

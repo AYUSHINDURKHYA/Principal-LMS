@@ -358,55 +358,55 @@ export const ComplaintsPage: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* KPI Summary Strip */}
-      <StaggerGrid className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <StaggerGrid className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-5 h-full">
-            <div className="flex items-center gap-2.5">
+          <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full">
+            <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
                 <MessageSquareWarning className="w-4 h-4" />
               </div>
               <div className="text-xs font-semibold text-slate-600">Open</div>
             </div>
-            <div className="mt-3 text-3xl font-bold font-mono text-slate-900">
+            <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-bold font-mono text-slate-900">
               <AnimatedNumber value={stats.open} />
             </div>
           </div>
         </StaggerItem>
         <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-5 h-full">
-            <div className="flex items-center gap-2.5">
+          <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full">
+            <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-xl bg-red-50 text-red-700 flex items-center justify-center shrink-0">
                 <AlertOctagon className="w-4 h-4" />
               </div>
               <div className="text-xs font-semibold text-slate-600">Escalated</div>
             </div>
-            <div className="mt-3 text-3xl font-bold font-mono text-red-700">
+            <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-bold font-mono text-red-700">
               <AnimatedNumber value={stats.escalated} />
             </div>
           </div>
         </StaggerItem>
         <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-5 h-full">
-            <div className="flex items-center gap-2.5">
+          <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full">
+            <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4" />
               </div>
               <div className="text-xs font-semibold text-slate-600">Overdue</div>
             </div>
-            <div className="mt-3 text-3xl font-bold font-mono text-amber-700">
+            <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-bold font-mono text-amber-700">
               <AnimatedNumber value={stats.overdue} />
             </div>
           </div>
         </StaggerItem>
         <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-5 h-full">
-            <div className="flex items-center gap-2.5">
+          <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full">
+            <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-4 h-4" />
               </div>
               <div className="text-xs font-semibold text-slate-600">Resolved</div>
             </div>
-            <div className="mt-3 text-3xl font-bold font-mono text-emerald-700">
+            <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-bold font-mono text-emerald-700">
               <AnimatedNumber value={stats.resolved} />
             </div>
           </div>
@@ -432,20 +432,22 @@ export const ComplaintsPage: React.FC = () => {
       )}
 
       {/* Filters & Register Action */}
-      <div className="surface-card rounded-2xl p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <AnimatedTabs
-            layoutId="complaints-status-tab"
-            variant="white"
-            activeKey={statusFilter}
-            onChange={(key) => setStatusFilter(key)}
-            tabs={(['all', ...STATUSES] as const).map((st) => ({
-              key: st,
-              label: st === 'all' ? 'All Tickets' : st,
-            }))}
-          />
+      <div className="surface-card rounded-2xl p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+          <div className="min-w-0 max-w-full">
+            <AnimatedTabs
+              layoutId="complaints-status-tab"
+              variant="white"
+              activeKey={statusFilter}
+              onChange={(key) => setStatusFilter(key)}
+              tabs={(['all', ...STATUSES] as const).map((st) => ({
+                key: st,
+                label: st === 'all' ? 'All Tickets' : st,
+              }))}
+            />
+          </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() =>
@@ -496,21 +498,21 @@ export const ComplaintsPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[220px] max-w-sm">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+          <div className="relative col-span-2 sm:flex-1 sm:min-w-[220px] sm:max-w-sm">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search ticket no, parent, student, subject..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+              className="w-full pl-8 pr-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-lg"
             />
           </div>
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value as 'all' | ComplaintCategory)}
-            className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+            className="w-full sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
           >
             <option value="all">All Categories</option>
             {CATEGORIES.map((cat) => (
@@ -522,7 +524,7 @@ export const ComplaintsPage: React.FC = () => {
           <select
             value={slaFilter}
             onChange={(e) => setSlaFilter(e.target.value as 'all' | 'ok' | 'aging' | 'breach')}
-            className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+            className="w-full sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
           >
             <option value="all">All SLA Status</option>
             <option value="ok">On Track (&lt;48h)</option>
@@ -539,7 +541,8 @@ export const ComplaintsPage: React.FC = () => {
             No parent complaints match your current filter.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -644,6 +647,82 @@ export const ComplaintsPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+
+          <div className="md:hidden divide-y divide-slate-200 text-xs">
+            {filteredComplaints.map((c) => {
+              const daysLeft = daysBetween(today, c.responseDeadline);
+              const isOverdue = c.status !== 'Resolved' && daysLeft < 0;
+              const sla = getTicketSla(c);
+              return (
+                <div key={c.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono text-[11px] text-slate-500">
+                        {c.ticketNumber} · {c.category}
+                      </div>
+                      <div className="font-semibold text-sm text-slate-900 mt-0.5 leading-snug">
+                        {c.subject}
+                      </div>
+                    </div>
+                    <span
+                      className={`font-semibold shrink-0 ${
+                        c.status === 'Escalated'
+                          ? 'text-red-700'
+                          : c.status === 'Resolved'
+                          ? 'text-emerald-700'
+                          : c.status === 'Waiting for Parent'
+                          ? 'text-amber-700'
+                          : 'text-slate-900'
+                      }`}
+                    >
+                      {c.status}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-600">
+                    <span className="font-medium text-slate-800">{c.parentName}</span> · {c.studentName}
+                    {c.classId ? ` (${classMap.get(c.classId) || ''})` : ''}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="text-slate-500">
+                      Due <span className="font-mono text-slate-800">{formatDisplayDate(c.responseDeadline)}</span>
+                      {c.status !== 'Resolved' && (
+                        <span
+                          className={`ml-1.5 font-medium ${
+                            isOverdue
+                              ? 'text-red-700'
+                              : daysLeft <= 2
+                              ? 'text-amber-700'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          ({isOverdue ? `Overdue ${Math.abs(daysLeft)}d` : daysLeft === 0 ? 'Today' : `${daysLeft}d left`})
+                        </span>
+                      )}
+                    </div>
+                    {sla.level !== 'resolved' && (
+                      <span className={`font-semibold ${sla.level === 'breach' ? 'text-red-700' : sla.level === 'aging' ? 'text-amber-700' : 'text-emerald-700'}`}>
+                        {sla.label}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="text-[11px] text-slate-500 truncate">
+                      {c.assignedDepartment}
+                      {c.assignedStaffName ? ` · ${c.assignedStaffName}` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openTicketDetail(c)}
+                      className="min-h-[38px] px-4 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg shrink-0"
+                    >
+                      Manage
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          </>
         )}
       </section>
 

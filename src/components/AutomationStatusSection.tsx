@@ -137,7 +137,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
       onNotify(
         err instanceof Error
           ? err.message
-          : 'Unable to invoke retrySignupAutomation Cloud Function. Verify Cloud Functions deployment.',
+          : 'Unable to reach the webhook retry endpoint. Verify server configuration.',
         'error'
       );
     } finally {
@@ -164,9 +164,9 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
             Make.com Signup Webhook Status
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Tracks the server-side 2nd-gen Firebase Cloud Function triggered once per new user
-            profile (<code className="font-mono text-slate-700">users/&#123;uid&#125;</code>) to
-            deliver signup events to your Make.com custom webhook.
+            Tracks server-side Make.com custom webhook deliveries triggered automatically once per
+            new user profile (<code className="font-mono text-slate-700">users/&#123;uid&#125;</code>
+            ). Works on Firebase Spark without Cloud Functions.
           </p>
         </div>
         <button
@@ -181,7 +181,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
       </div>
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
             Total New Signups
@@ -248,10 +248,10 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
               )}
               <span>
                 {health.deployed && health.missingRequirements.length === 0
-                  ? 'Make.com Webhook Automation Ready (Cloud Functions 2nd Gen)'
+                  ? 'Make.com Webhook Automation Ready'
                   : health.deployed
-                  ? 'Cloud Functions Deployed — Make.com Webhook Configuration Required'
-                  : 'Cloud Functions Deployment & Make.com Setup Required'}
+                  ? 'Server Online — Make.com Webhook Configuration Required'
+                  : 'Make.com Webhook Server Setup Required'}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
@@ -329,13 +329,14 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
           <div className="p-10 text-center text-xs text-slate-500 space-y-1">
             <div className="font-medium text-slate-700">No signup webhook records found yet.</div>
             <p>
-              When a brand-new user signs up with Google, the deployed 2nd-gen Cloud Function sends
-              the signup event to Make.com and records the delivery status here keyed by their
+              When a brand-new user signs up with Google, the server automatically sends the signup
+              event to your Make.com webhook and records the delivery status here keyed by their
               Firebase UID.
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
@@ -361,6 +362,25 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-slate-900">{rec.fullName}</div>
                         <div className="text-slate-600">{rec.email}</div>
+                        {(rec.age || rec.gender || rec.phone || rec.requestedRole || rec.city) && (
+                          <div className="mt-1 text-[11px] text-slate-600 leading-snug">
+                            {[
+                              rec.age ? `Age ${rec.age}` : null,
+                              rec.gender || null,
+                              rec.phone || null,
+                              rec.requestedRole || null,
+                              rec.department || null,
+                              rec.city || null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </div>
+                        )}
+                        {rec.notes && (
+                          <div className="mt-0.5 text-[11px] text-slate-500 italic line-clamp-2">
+                            “{rec.notes}”
+                          </div>
+                        )}
                         <div className="mt-1 font-mono text-[10px] text-slate-400">
                           UID: {rec.uid}
                         </div>
@@ -444,6 +464,88 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
               </tbody>
             </table>
           </div>
+
+          <div className="md:hidden divide-y divide-slate-200 text-xs">
+            {filteredRecords.map((rec) => {
+              const makeStep = rec.makeWebhook || {
+                status: 'pending' as AutomationTaskStatus,
+                attempts: 0,
+              };
+              const makeMeta = statusMeta[makeStep.status] || statusMeta.pending;
+              const MakeIcon = makeMeta.Icon;
+              const canRetryMake = makeStep.status !== 'completed';
+              const isPendingUser = rec.accountStatus.toLowerCase().includes('pending');
+
+              return (
+                <div key={rec.uid} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 truncate">{rec.fullName}</div>
+                      <div className="text-slate-600 truncate">{rec.email}</div>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold border rounded shrink-0 ${makeMeta.badgeClass}`}
+                    >
+                      <MakeIcon className="w-3 h-3" />
+                      {makeMeta.label}
+                    </span>
+                  </div>
+                  {(rec.age || rec.gender || rec.phone || rec.requestedRole || rec.city) && (
+                    <div className="text-[11px] text-slate-600 leading-snug">
+                      {[
+                        rec.age ? `Age ${rec.age}` : null,
+                        rec.gender || null,
+                        rec.phone || null,
+                        rec.requestedRole || null,
+                        rec.city || null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500">
+                    <span>{rec.accountStatus} · {rec.registrationMethod}</span>
+                    <span className="font-mono">{rec.registrationDate} {rec.registrationTime}</span>
+                  </div>
+                  {makeStep.errorMessage && (
+                    <div className="p-2 rounded bg-red-50 border border-red-200 text-[11px] text-red-800 break-words">
+                      {makeStep.errorMessage}
+                    </div>
+                  )}
+                  {(canRetryMake || (isPendingUser && onInviteEmail)) && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {canRetryMake && (
+                        <button
+                          type="button"
+                          disabled={retryingUid !== null}
+                          onClick={() => void handleRetry(rec.uid)}
+                          className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 disabled:opacity-50 rounded-lg"
+                        >
+                          <RotateCw
+                            className={`w-3.5 h-3.5 ${
+                              retryingUid === rec.uid ? 'animate-spin' : ''
+                            }`}
+                          />
+                          Retry Webhook
+                        </button>
+                      )}
+                      {isPendingUser && onInviteEmail && (
+                        <button
+                          type="button"
+                          onClick={() => onInviteEmail(rec.email)}
+                          className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" />
+                          Invite User
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          </>
         )}
       </section>
     </div>

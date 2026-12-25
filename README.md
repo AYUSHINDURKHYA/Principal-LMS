@@ -124,11 +124,18 @@ npm run build
 
 ## Deploying to Vercel via GitHub
 
-1. Push this repository to GitHub (`.gitignore` already excludes `.env*`, `functions/lib/`, and private key files; `vercel.json` configures SPA routing rewrites to `/index.html`).
+1. Push this repository to GitHub (`.gitignore` already excludes `.env*`, `.data/`, `functions/lib/`, and private key files; `vercel.json` routes `/api/*` to the Vercel Serverless Functions in `api/` and rewrites all other routes to `/index.html`).
 2. Import the GitHub repository in [Vercel](https://vercel.com/).
 3. Set the Framework Preset to **Vite** (`npm run build`, output directory `dist`).
-4. Add all `VITE_FIREBASE_*` (including `VITE_FIREBASE_FUNCTIONS_REGION`) and `VITE_BOOTSTRAP_ADMIN_EMAIL` variables in **Vercel Project Settings → Environment Variables**.
-5. Deploy, then add your Vercel domain (`*.vercel.app` or custom domain) to **Firebase Console → Authentication → Settings → Authorized domains**.
+4. Add the following in **Vercel Project Settings → Environment Variables**:
+   - Client variables: all `VITE_FIREBASE_*` values and `VITE_BOOTSTRAP_ADMIN_EMAIL`.
+   - Server-only webhook variables (do **not** prefix with `VITE_`):
+     - `MAKE_WEBHOOK_URL` — your `https://hook.<region>.make.com/...` webhook URL.
+     - `MAKE_WEBHOOK_API_KEY` — *(Optional)* only if API key verification is enabled in Make.com.
+     - `DISPLAY_TIMEZONE` — `Asia/Kolkata`.
+     - `FIREBASE_PROJECT_ID` / `FIRESTORE_DATABASE_ID` — *(Optional)* overrides `firebase-applet-config.json` on the server.
+5. Deploy (or redeploy after adding env vars), then add your Vercel domain (`*.vercel.app` or custom domain) to **Firebase Console → Authentication → Settings → Authorized domains**.
+   - Note: Vercel uses ephemeral `/tmp` storage per serverless instance for temporary log caching, while Make.com keeps the permanent webhook execution history.
 
 ---
 

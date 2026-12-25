@@ -93,7 +93,7 @@ export function AnimatedTabs<T extends string>({
 }) {
   return (
     <div
-      className={`flex flex-wrap gap-1 ${
+      className={`flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap sm:overflow-visible gap-1 ${
         variant === 'white' ? 'p-1 bg-slate-100/80 border border-slate-200/70 rounded-xl' : ''
       } ${className}`}
       role="tablist"
@@ -109,7 +109,7 @@ export function AnimatedTabs<T extends string>({
             aria-selected={isActive}
             whileTap={{ scale: 0.97 }}
             onClick={() => onChange(tab.key)}
-            className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl whitespace-nowrap transition-colors cursor-pointer ${
+            className={`relative shrink-0 inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2.5 sm:py-2 min-h-[40px] sm:min-h-0 text-xs font-semibold rounded-xl whitespace-nowrap transition-colors cursor-pointer ${
               variant === 'white'
                 ? isActive
                   ? 'text-slate-900'

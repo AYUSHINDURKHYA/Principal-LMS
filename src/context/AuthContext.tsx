@@ -1,5 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User as FirebaseUser } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User as FirebaseUser,
+} from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import {
   auth,
@@ -11,6 +21,12 @@ import {
 } from '../firebase/config';
 import { createSchoolRecord, getSchoolById } from '../services/firestoreService';
 import { getDemoSchoolId, seedDemoSchoolWorkspace } from '../services/demoSeedService';
+import {
+  clearPendingSignupDraft,
+  readPendingSignupDraft,
+  triggerSignupWebhook,
+  type SignupProfileDetails,
+} from '../services/automationService';
 import type { AppUser, School, UserInvite } from '../types/models';
 
 export type AuthGateState =
@@ -31,6 +47,14 @@ interface AuthContextValue {
   authError: string | null;
   signingIn: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (params: { email: string; password: string }) => Promise<boolean>;
+  signUpWithEmail: (params: {
+    email: string;
+    password: string;
+    profileDetails: SignupProfileDetails;
+  }) => Promise<boolean>;
+  sendPasswordReset: (email: string) => Promise<{ ok: boolean; message: string }>;
+  resendVerificationEmail: () => Promise<{ ok: boolean; message: string }>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   completeBootstrapSchool: (params: {
@@ -58,11 +82,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
+  const formatAuthError = (error: unknown, fallback: string): string => {
+    const code = (error as { code?: string })?.code;
+    switch (code) {
+      case 'auth/popup-closed-by-user':
+        return 'Sign-in window was closed before completing Google authentication.';
+      case 'auth/popup-blocked':
+        return 'Browser blocked the Google Sign-In popup. Please allow popups and try again.';
+      case 'auth/invalid-credential':
+      case 'auth/wrong-password':
+      case 'auth/user-not-found':
+        return 'Invalid email address or password. Please check your credentials and try again.';
+      case 'auth/email-already-in-use':
+        return 'An account with this email already exists. Please switch to Sign In instead.';
+      case 'auth/weak-password':
+        return 'Password is too weak. Use at least 8 characters.';
+      case 'auth/invalid-email':
+        return 'Please enter a valid email address.';
+      case 'auth/too-many-requests':
+        return 'Too many attempts. Please wait a moment and try again.';
+      case 'auth/operation-not-allowed':
+        return 'Email & Password sign-in is not yet enabled in Firebase Console (Authentication → Sign-in method → Email/Password).';
+      default:
+        return error instanceof Error ? error.message : fallback;
+    }
+  };
+
   const resolveUserAndSchool = useCallback(async (fbUser: FirebaseUser) => {
     setGateState('loading');
     setAuthError(null);
 
     try {
+      // Email/Password users must verify their email before firestore.rules allows reading/creating users/{uid}
+      if (!fbUser.emailVerified) {
+        setAppUser(null);
+        setActiveSchool(null);
+        setOperationalSchool(null);
+        setGateState('access_pending');
+        return;
+      }
+
       // 1. Check existing user record in Firestore
       const userRef = doc(db, 'users', fbUser.uid);
       const userSnap = await getDoc(userRef);
@@ -75,7 +134,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const registrationMethod =
         fbUser.providerData?.some((p) => p.providerId === 'google.com')
           ? 'Google Sign-In'
-          : fbUser.providerData?.[0]?.providerId || 'Google Sign-In';
+          : fbUser.providerData?.some((p) => p.providerId === 'password')
+          ? 'Email & Password'
+          : fbUser.providerData?.[0]?.providerId || 'Firebase Auth';
 
       if (userSnap.exists()) {
         profile = userSnap.data() as AppUser;
@@ -160,6 +221,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 status: 'accepted',
                 updatedAt: serverTimestamp(),
               });
+              const draft = readPendingSignupDraft();
+              void triggerSignupWebhook(
+                fbUser,
+                draft
+                  ? { profileDetails: draft, profileSubmitted: true }
+                  : undefined
+              ).then((res) => {
+                if (res.ok) clearPendingSignupDraft();
+              });
               profile = newProfile;
             }
           }
@@ -187,6 +257,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
+          // If the user filled out the Sign Up tab on the login screen, send their complete
+          // details to Make.com immediately; otherwise AccessPendingPage collects them.
+          const draft = readPendingSignupDraft();
+          if (draft?.fullName && draft.age && draft.gender && draft.phone) {
+            void triggerSignupWebhook(fbUser, {
+              profileDetails: draft,
+              requireCompleteProfile: true,
+              profileSubmitted: true,
+            }).then((res) => {
+              if (res.ok) clearPendingSignupDraft();
+            });
+          }
           profile = pendingProfile;
         }
       }
@@ -273,16 +355,102 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error: unknown) {
-      const code = (error as { code?: string })?.code;
-      if (code === 'auth/popup-closed-by-user') {
-        setAuthError('Sign-in window was closed before completing Google authentication.');
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError('Browser blocked the Google Sign-In popup. Please allow popups and try again.');
-      } else {
-        setAuthError(error instanceof Error ? error.message : 'Google Sign-In failed. Please try again.');
-      }
+      setAuthError(formatAuthError(error, 'Google Sign-In failed. Please try again.'));
     } finally {
       setSigningIn(false);
+    }
+  }, []);
+
+  const signInWithEmail = useCallback(async (params: { email: string; password: string }) => {
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      await signInWithEmailAndPassword(auth, params.email.trim(), params.password);
+      return true;
+    } catch (error: unknown) {
+      setAuthError(formatAuthError(error, 'Sign in failed. Please try again.'));
+      return false;
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
+  const signUpWithEmail = useCallback(
+    async (params: {
+      email: string;
+      password: string;
+      profileDetails: SignupProfileDetails;
+    }) => {
+      setSigningIn(true);
+      setAuthError(null);
+      try {
+        const cleanEmail = params.email.trim().toLowerCase();
+        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, params.password);
+        const displayName = (params.profileDetails.fullName || cleanEmail.split('@')[0] || 'New User').slice(0, 120);
+        try {
+          await updateProfile(cred.user, { displayName });
+        } catch {
+          // Non-fatal
+        }
+        // Send verification email so the user can unlock Firestore profile access
+        try {
+          await sendEmailVerification(cred.user);
+        } catch {
+          // Non-fatal if rate-limited; user can resend on AccessPendingPage
+        }
+        // Immediately forward full signup details (name, age, gender, phone, etc.) to Make.com webhook
+        const webhookRes = await triggerSignupWebhook(cred.user, {
+          profileDetails: { ...params.profileDetails, fullName: displayName },
+          requireCompleteProfile: true,
+          profileSubmitted: true,
+        });
+        if (webhookRes.ok) {
+          clearPendingSignupDraft();
+        }
+        return true;
+      } catch (error: unknown) {
+        setAuthError(formatAuthError(error, 'Account creation failed. Please try again.'));
+        return false;
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    []
+  );
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      return { ok: false, message: 'Enter your email address first.' };
+    }
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+      return {
+        ok: true,
+        message: `Password reset link sent to ${cleanEmail}. Check your inbox and spam folder.`,
+      };
+    } catch (error: unknown) {
+      return {
+        ok: false,
+        message: formatAuthError(error, 'Unable to send password reset email.'),
+      };
+    }
+  }, []);
+
+  const resendVerificationEmail = useCallback(async () => {
+    const user = auth.currentUser;
+    if (!user) return { ok: false, message: 'You are not signed in.' };
+    try {
+      await sendEmailVerification(user);
+      return {
+        ok: true,
+        message: `Verification email sent to ${user.email}. Click the link, then press "I've Verified My Email".`,
+      };
+    } catch (error: unknown) {
+      return {
+        ok: false,
+        message: formatAuthError(error, 'Could not resend verification email. Please wait a moment and try again.'),
+      };
     }
   }, []);
 
@@ -292,8 +460,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    if (firebaseUser) {
-      await resolveUserAndSchool(firebaseUser);
+    const user = auth.currentUser ?? firebaseUser;
+    if (user) {
+      try {
+        await user.reload();
+        await user.getIdToken(true);
+      } catch {
+        // Non-fatal reload error
+      }
+      const refreshedUser = auth.currentUser ?? user;
+      setFirebaseUser(refreshedUser);
+      await resolveUserAndSchool(refreshedUser);
     }
   }, [firebaseUser, resolveUserAndSchool]);
 
@@ -349,6 +526,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           assignedClassIds: [],
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
+        });
+        void triggerSignupWebhook(firebaseUser, {
+          profileDetails: {
+            fullName: displayName,
+            schoolName: params.schoolName.trim().slice(0, 160),
+            phone: params.phone.trim().slice(0, 32),
+            address: params.address.trim().slice(0, 240),
+            requestedRole: 'School Administrator',
+          },
+          profileSubmitted: true,
         });
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, `users/${firebaseUser.uid}`);
@@ -432,6 +619,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authError,
         signingIn,
         signInWithGoogle,
+        signInWithEmail,
+        signUpWithEmail,
+        sendPasswordReset,
+        resendVerificationEmail,
         logout,
         refreshProfile,
         completeBootstrapSchool,

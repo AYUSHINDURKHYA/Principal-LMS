@@ -818,16 +818,16 @@ export const StudentsPage: React.FC = () => {
       </div>
 
       {/* Shared Class/Section Filter Bar */}
-      <div className="surface-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+      <div className="surface-card rounded-2xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-3">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 flex-1">
+          <div className="relative col-span-2 sm:flex-1 sm:min-w-[200px] sm:max-w-xs">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search student, admission no, parent..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+              className="w-full pl-8 pr-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-lg"
             />
           </div>
           <select
@@ -836,7 +836,7 @@ export const StudentsPage: React.FC = () => {
               setClassFilter(e.target.value);
               setSectionFilter('all');
             }}
-            className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+            className="w-full sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
           >
             <option value="all">All Classes</option>
             {data.classes.map((c) => (
@@ -848,7 +848,7 @@ export const StudentsPage: React.FC = () => {
           <select
             value={sectionFilter}
             onChange={(e) => setSectionFilter(e.target.value)}
-            className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+            className="w-full sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
           >
             <option value="all">All Sections</option>
             {filteredSections.map((s) => (
@@ -913,7 +913,8 @@ export const StudentsPage: React.FC = () => {
               No student records found. Add a student or import a CSV file to get started.
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -1002,6 +1003,71 @@ export const StudentsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="md:hidden divide-y divide-slate-200 text-xs">
+              {filteredStudents.map((stu) => {
+                const isFlagged = studentFlags.some((f) => f.student.id === stu.id);
+                return (
+                  <div key={stu.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm text-slate-900 truncate">{stu.name}</div>
+                        <div className="text-[11px] text-slate-500 font-mono">
+                          {stu.admissionNo} · Roll {stu.rollNo} · {classMap.get(stu.classId) || '—'}-{sectionMap.get(stu.sectionId) || '—'}
+                        </div>
+                      </div>
+                      <span
+                        className={`font-semibold capitalize shrink-0 ${
+                          stu.status === 'active' ? 'text-emerald-700' : 'text-slate-500'
+                        }`}
+                      >
+                        {stu.status}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-600">
+                      <span>{stu.guardianName} · <span className="font-mono">{stu.guardianPhone}</span></span>
+                      {isFlagged && <span className="font-semibold text-amber-700">Flagged</span>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setProfileStudent(stu)}
+                        className="min-h-[36px] inline-flex items-center gap-1 px-3 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg"
+                      >
+                        <Eye className="w-3.5 h-3.5" /> Profile
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadReportCard(stu)}
+                        className="min-h-[36px] inline-flex items-center gap-1 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg"
+                      >
+                        <FileText className="w-3.5 h-3.5" /> Report
+                      </button>
+                      {canManageStudents && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditStudent(stu)}
+                            className="min-h-[36px] inline-flex items-center gap-1 px-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg"
+                            aria-label={`Edit ${stu.name}`}
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteStudent(stu)}
+                            className="min-h-[36px] inline-flex items-center gap-1 px-2.5 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg ml-auto"
+                            aria-label={`Delete ${stu.name}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            </>
           )}
         </section>
       )}
@@ -1064,7 +1130,8 @@ export const StudentsPage: React.FC = () => {
                 No active students match the current filters for attendance marking.
               </div>
             ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -1141,6 +1208,63 @@ export const StudentsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="md:hidden divide-y divide-slate-200 text-xs">
+              {activeFilteredStudents.map((stu) => {
+                const row = attDraft[stu.id] || { status: 'present', remarks: '' };
+                return (
+                  <div key={stu.id} className="p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm text-slate-900 truncate">{stu.name}</div>
+                        <div className="text-[11px] text-slate-500 font-mono">
+                          Roll {stu.rollNo} · {classMap.get(stu.classId) || ''}-{sectionMap.get(stu.sectionId) || ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {(['present', 'absent', 'late', 'half_day'] as AttendanceStatus[]).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          disabled={!canRecordAcademics}
+                          onClick={() =>
+                            setAttDraft((prev) => ({
+                              ...prev,
+                              [stu.id]: { ...row, status: st },
+                            }))
+                          }
+                          className={`min-h-[40px] px-1 rounded-lg text-xs font-semibold border transition-colors ${
+                            row.status === st
+                              ? st === 'present'
+                                ? 'bg-emerald-700 text-white border-emerald-700'
+                                : st === 'absent'
+                                ? 'bg-red-700 text-white border-red-700'
+                                : 'bg-amber-600 text-white border-amber-600'
+                              : 'bg-white text-slate-600 border-slate-300'
+                          }`}
+                        >
+                          {st === 'present' ? 'Present' : st === 'absent' ? 'Absent' : st === 'late' ? 'Late' : 'Half'}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      disabled={!canRecordAcademics}
+                      placeholder="Optional note..."
+                      value={row.remarks}
+                      onChange={(e) =>
+                        setAttDraft((prev) => ({
+                          ...prev,
+                          [stu.id]: { ...row, remarks: e.target.value },
+                        }))
+                      }
+                      className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            </>
             )}
           </section>
 
@@ -1165,7 +1289,7 @@ export const StudentsPage: React.FC = () => {
                 Download Monthly PDF
               </button>
             </div>
-            <div className="overflow-x-auto">
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -1209,6 +1333,35 @@ export const StudentsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="md:hidden divide-y divide-slate-200 text-xs">
+              {monthlyReport.map((r) => (
+                <div key={r.student.id} className="p-4 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-sm text-slate-900">{r.student.name}</span>
+                      <span className="ml-1.5 text-[11px] text-slate-500">
+                        {classMap.get(r.student.classId) || ''}-{sectionMap.get(r.student.sectionId) || ''}
+                      </span>
+                    </div>
+                    <span
+                      className={`font-mono font-bold text-sm tabular-nums ${
+                        r.belowThreshold ? 'text-red-700' : 'text-slate-900'
+                      }`}
+                    >
+                      {r.pct !== null ? `${r.pct}%` : '—'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums text-slate-600">
+                    <span>Marked: {r.marked}</span>
+                    <span className="text-emerald-700">P: {r.present}</span>
+                    <span className="text-red-700">A: {r.absent}</span>
+                    <span className={r.maxConsec >= (activeSchool?.consecutiveAbsenceDays ?? 3) ? 'text-red-700 font-semibold' : ''}>
+                      Max streak: {r.maxConsec}d
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </section>
         </div>
       )}
@@ -1225,7 +1378,7 @@ export const StudentsPage: React.FC = () => {
               <p className="text-xs text-slate-500 mb-4 mt-0.5">
                 Compare class average changes across unit tests and term examinations.
               </p>
-              <div className="h-64 w-full">
+              <div className="h-56 sm:h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={examComparisonChart} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
@@ -1313,7 +1466,8 @@ export const StudentsPage: React.FC = () => {
                 No examination marks recorded for the selected filters yet.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -1379,6 +1533,57 @@ export const StudentsPage: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+              <div className="md:hidden divide-y divide-slate-200 text-xs">
+                {filteredResults.slice(0, 120).map((r) => {
+                  const pct = r.maxMarks > 0 ? Math.round((r.marksObtained / r.maxMarks) * 100) : 0;
+                  const belowPass = pct < (activeSchool?.minPassMarksPct ?? 40);
+                  return (
+                    <div key={r.id} className="p-4 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-sm text-slate-900 truncate">
+                            {r.studentName}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {r.subjectName} · {r.examName}
+                          </div>
+                        </div>
+                        <div className="text-right font-mono tabular-nums shrink-0">
+                          <div className={`text-sm font-bold ${belowPass ? 'text-red-700' : pct >= 75 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                            {pct}%
+                          </div>
+                          <div className="text-[11px] text-slate-500">{r.marksObtained}/{r.maxMarks}</div>
+                        </div>
+                      </div>
+                      {(r.remarks || canRecordAcademics) && (
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <span className="text-[11px] text-slate-500 truncate">{r.remarks || 'No remarks'}</span>
+                          {canRecordAcademics && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMarksForm({
+                                  examId: r.examId,
+                                  studentId: r.studentId,
+                                  subjectName: r.subjectName,
+                                  marksObtained: r.marksObtained,
+                                  maxMarks: r.maxMarks,
+                                  remarks: r.remarks || '',
+                                });
+                                setMarksModalOpen(true);
+                              }}
+                              className="min-h-[34px] inline-flex items-center gap-1 px-2.5 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg shrink-0"
+                            >
+                              <Edit2 className="w-3 h-3" /> Edit
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              </>
             )}
           </section>
         </div>

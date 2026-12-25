@@ -19,6 +19,7 @@
     color: #0F172A;
     background-color: #EEF3F8;
     scroll-behavior: smooth;
+    overflow-x: clip;
   }
 
   body {
@@ -28,7 +29,15 @@
       radial-gradient(ellipse 50% 45% at 12% 18%, rgba(56, 189, 248, 0.085), transparent 60%),
       radial-gradient(ellipse 55% 50% at 72% 96%, rgba(15, 23, 42, 0.065), transparent 60%),
       radial-gradient(ellipse 40% 40% at 8% 92%, rgba(20, 184, 166, 0.07), transparent 60%);
-    background-attachment: fixed;
+    background-attachment: scroll;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (min-width: 1024px) {
+    body {
+      background-attachment: fixed;
+    }
   }
 
   h1, h2, h3, h4 {
@@ -215,6 +224,19 @@
 
 .safe-pb {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.safe-pt {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

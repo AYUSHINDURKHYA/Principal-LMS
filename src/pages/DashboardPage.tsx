@@ -743,13 +743,13 @@ export const DashboardPage: React.FC = () => {
         />
         <div className="absolute inset-0 bg-arch-grid opacity-30 pointer-events-none" aria-hidden="true" />
 
-        <div className="relative z-10 p-6 sm:p-7 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-6">
-          <div className="space-y-2.5 max-w-xl">
-            <div className="text-xs font-medium text-teal-200/95 tracking-wide">
+        <div className="relative z-10 p-4 sm:p-6 lg:p-7 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 sm:gap-6">
+          <div className="space-y-2 sm:space-y-2.5 max-w-xl">
+            <div className="text-[11px] sm:text-xs font-medium text-teal-200/95 tracking-wide">
               {activeSchool?.name || 'School Workspace'}
-              <span className="mx-2 text-white/35">·</span>
+              <span className="mx-1.5 sm:mx-2 text-white/35">·</span>
               {activeSchool?.academicSession || 'Current Session'}
-              <span className="mx-2 text-white/35">·</span>
+              <span className="mx-1.5 sm:mx-2 text-white/35">·</span>
               {formatDisplayDate(selectedDate)}
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
@@ -790,12 +790,12 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
-          <StaggerGrid staggerDelay={0.07} className="grid grid-cols-1 sm:grid-cols-3 gap-3 shrink-0">
+          <StaggerGrid staggerDelay={0.07} className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 shrink-0">
             <StaggerItem>
-              <div className="glass-dark rounded-2xl px-4 py-3 h-full">
+              <div className="glass-dark rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 h-full">
                 <RadialGauge
                   value={studentAttToday.pct}
-                  size={56}
+                  size={52}
                   strokeWidth={5}
                   color={
                     studentAttToday.pct !== null && studentAttToday.pct < minAttThreshold
@@ -811,10 +811,10 @@ export const DashboardPage: React.FC = () => {
 
             <StaggerItem>
               {canSeeFinance ? (
-                <div className="glass-dark rounded-2xl px-4 py-3 h-full">
+                <div className="glass-dark rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 h-full">
                   <RadialGauge
                     value={feeSummary.expected > 0 ? feeSummary.ratePct : null}
-                    size={56}
+                    size={52}
                     strokeWidth={5}
                     color="#34D399"
                     dark
@@ -823,10 +823,10 @@ export const DashboardPage: React.FC = () => {
                   />
                 </div>
               ) : (
-                <div className="glass-dark rounded-2xl px-4 py-3 h-full">
+                <div className="glass-dark rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 h-full">
                   <RadialGauge
                     value={staffAttToday.pct}
-                    size={56}
+                    size={52}
                     strokeWidth={5}
                     color="#38BDF8"
                     dark
@@ -837,11 +837,11 @@ export const DashboardPage: React.FC = () => {
               )}
             </StaggerItem>
 
-            <StaggerItem>
-              <div className="glass-dark rounded-2xl px-4 py-3 h-full">
+            <StaggerItem className="col-span-2 sm:col-span-1">
+              <div className="glass-dark rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 h-full">
                 <RadialGauge
                   value={academicOverview.avgPct}
-                  size={56}
+                  size={52}
                   strokeWidth={5}
                   color="#FBBF24"
                   dark
@@ -855,22 +855,22 @@ export const DashboardPage: React.FC = () => {
       </section>
 
       {/* Filters Toolbar */}
-      <section className="surface-card rounded-2xl p-4 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
+      <section className="surface-card rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-end sm:justify-between gap-3">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-2.5 sm:gap-3 w-full sm:w-auto">
+          <div className="min-w-0">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Date</label>
             <div className="relative">
-              <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+              <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="pl-8 pr-3 py-2 text-xs font-mono border border-slate-200 rounded-xl bg-slate-50/70 hover:bg-white focus:bg-white text-slate-800 focus:outline-none focus:border-teal-600 transition-colors"
+                className="w-full pl-8 pr-2.5 py-2 text-xs font-mono border border-slate-200 rounded-xl bg-slate-50/70 hover:bg-white focus:bg-white text-slate-800 focus:outline-none focus:border-teal-600 transition-colors"
               />
             </div>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Class</label>
             <select
               value={selectedClassId}
@@ -878,7 +878,7 @@ export const DashboardPage: React.FC = () => {
                 setSelectedClassId(e.target.value);
                 setSelectedSectionId('all');
               }}
-              className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50/70 hover:bg-white focus:bg-white text-slate-800 focus:outline-none focus:border-teal-600 transition-colors"
+              className="w-full px-2.5 sm:px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50/70 hover:bg-white focus:bg-white text-slate-800 focus:outline-none focus:border-teal-600 transition-colors"
             >
               <option value="all">All Classes</option>
               {data.classes.map((c) => (
@@ -889,12 +889,12 @@ export const DashboardPage: React.FC = () => {
             </select>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Section</label>
             <select
               value={selectedSectionId}
               onChange={(e) => setSelectedSectionId(e.target.value)}
-              className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50/70 hover:bg-white focus:bg-white text-slate-800 focus:outline-none focus:border-teal-600 transition-colors"
+              className="w-full px-2.5 sm:px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50/70 hover:bg-white focus:bg-white text-slate-800 focus:outline-none focus:border-teal-600 transition-colors"
             >
               <option value="all">All Sections</option>
               {availableSections.map((s) => (
@@ -905,12 +905,12 @@ export const DashboardPage: React.FC = () => {
             </select>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Department</label>
             <select
               value={selectedDepartment}
               onChange={(e) => setSelectedDepartment(e.target.value)}
-              className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50/70 hover:bg-white focus:bg-white text-slate-800 focus:outline-none focus:border-teal-600 transition-colors"
+              className="w-full px-2.5 sm:px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50/70 hover:bg-white focus:bg-white text-slate-800 focus:outline-none focus:border-teal-600 transition-colors"
             >
               <option value="all">All Departments</option>
               {departments.map((d) => (
@@ -925,7 +925,7 @@ export const DashboardPage: React.FC = () => {
             <button
               type="button"
               onClick={resetFilters}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors whitespace-nowrap"
+              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset Filters
@@ -1219,31 +1219,31 @@ export const DashboardPage: React.FC = () => {
       {/* 9 Core Principal KPIs (Animated Counters, Sparklines & Progress Meters) */}
       <section aria-label="Key School Indicators">
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             {Array.from({ length: 9 }).map((_, idx) => (
-              <div key={idx} className="surface-card rounded-2xl p-5 animate-pulse h-32" />
+              <div key={idx} className="surface-card rounded-2xl p-4 sm:p-5 animate-pulse h-28 sm:h-32" />
             ))}
           </div>
         ) : (
-          <StaggerGrid className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <StaggerGrid className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             <StaggerItem>
               <Link
                 to="/students"
-                className="group surface-card-interactive rounded-2xl p-5 h-full flex flex-col justify-between"
+                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-                      <GraduationCap className="w-4.5 h-4.5" />
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                      <GraduationCap className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                     </div>
-                    <span className="text-xs font-semibold text-slate-700 truncate">Total Students</span>
+                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">Total Students</span>
                   </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </div>
-                <div className="mt-4 text-3xl font-bold text-slate-900 font-mono">
+                <div className="mt-3 sm:mt-4 text-2xl sm:text-3xl font-bold text-slate-900 font-mono">
                   <AnimatedNumber value={filteredStudents.length} />
                 </div>
-                <div className="mt-1.5 text-xs text-slate-500">
+                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500">
                   {data.classes.length} classes · {data.sections.length} sections
                 </div>
               </Link>
@@ -1252,22 +1252,22 @@ export const DashboardPage: React.FC = () => {
             <StaggerItem>
               <Link
                 to="/staff"
-                className="group surface-card-interactive rounded-2xl p-5 h-full flex flex-col justify-between"
+                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-                      <Users className="w-4.5 h-4.5" />
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                      <Users className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                     </div>
-                    <span className="text-xs font-semibold text-slate-700 truncate">Teaching &amp; Non-Teaching Staff</span>
+                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">Staff Strength</span>
                   </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </div>
-                <div className="mt-4 text-3xl font-bold text-slate-900 font-mono">
+                <div className="mt-3 sm:mt-4 text-2xl sm:text-3xl font-bold text-slate-900 font-mono">
                   <AnimatedNumber value={filteredStaff.length} />
                 </div>
-                <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
-                  {teachingCount} teaching · {nonTeachingCount} non-teaching
+                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
+                  {teachingCount} teaching · {nonTeachingCount} support
                 </div>
               </Link>
             </StaggerItem>
@@ -1275,28 +1275,28 @@ export const DashboardPage: React.FC = () => {
             <StaggerItem>
               <Link
                 to="/students?tab=attendance"
-                className="group surface-card-interactive rounded-2xl p-5 h-full flex flex-col justify-between"
+                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 ${
                         studentAttToday.pct !== null && studentAttToday.pct < minAttThreshold
                           ? 'bg-red-50 text-red-700'
                           : 'bg-teal-50 text-teal-700'
                       }`}
                     >
-                      <UserCheck className="w-4.5 h-4.5" />
+                      <UserCheck className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                     </div>
-                    <span className="text-xs font-semibold text-slate-700 truncate">
-                      Student Attendance ({formatDisplayDate(selectedDate)})
+                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">
+                      Student Attendance
                     </span>
                   </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </div>
-                <div className="mt-3 flex items-end justify-between gap-3">
+                <div className="mt-3 flex items-end justify-between gap-2 sm:gap-3">
                   <div
-                    className={`text-3xl font-bold font-mono tabular-nums ${
+                    className={`text-xl sm:text-3xl font-bold font-mono tabular-nums ${
                       studentAttToday.pct !== null && studentAttToday.pct < minAttThreshold
                         ? 'text-red-700'
                         : 'text-slate-900'
@@ -1305,10 +1305,10 @@ export const DashboardPage: React.FC = () => {
                     {studentAttToday.pct !== null ? (
                       <AnimatedNumber value={studentAttToday.pct} formatter={(v) => `${v}%`} />
                     ) : (
-                      'Not marked'
+                      'Unmarked'
                     )}
                   </div>
-                  <div className="w-24 pb-0.5 shrink-0">
+                  <div className="hidden sm:block w-24 pb-0.5 shrink-0">
                     <MiniSparkBars
                       values={studentAttSpark}
                       labels={trendLabels}
@@ -1318,7 +1318,7 @@ export const DashboardPage: React.FC = () => {
                     />
                   </div>
                 </div>
-                <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
+                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
                   {studentAttToday.present} present · {studentAttToday.absent} absent
                 </div>
               </Link>
@@ -1327,28 +1327,28 @@ export const DashboardPage: React.FC = () => {
             <StaggerItem>
               <Link
                 to="/staff?tab=attendance"
-                className="group surface-card-interactive rounded-2xl p-5 h-full flex flex-col justify-between"
+                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
-                      <CalendarClock className="w-4.5 h-4.5" />
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
+                      <CalendarClock className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                     </div>
-                    <span className="text-xs font-semibold text-slate-700 truncate">
-                      Staff Attendance ({formatDisplayDate(selectedDate)})
+                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">
+                      Staff Attendance
                     </span>
                   </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </div>
-                <div className="mt-3 flex items-end justify-between gap-3">
-                  <div className="text-3xl font-bold text-slate-900 font-mono tabular-nums">
+                <div className="mt-3 flex items-end justify-between gap-2 sm:gap-3">
+                  <div className="text-xl sm:text-3xl font-bold text-slate-900 font-mono tabular-nums">
                     {staffAttToday.pct !== null ? (
                       <AnimatedNumber value={staffAttToday.pct} formatter={(v) => `${v}%`} />
                     ) : (
-                      'Not marked'
+                      'Unmarked'
                     )}
                   </div>
-                  <div className="w-24 pb-0.5 shrink-0">
+                  <div className="hidden sm:block w-24 pb-0.5 shrink-0">
                     <MiniSparkBars
                       values={staffAttSpark}
                       labels={trendLabels}
@@ -1357,8 +1357,8 @@ export const DashboardPage: React.FC = () => {
                     />
                   </div>
                 </div>
-                <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
-                  {staffAttToday.absent} absent · {staffAttToday.late} late arrival{staffAttToday.late === 1 ? '' : 's'}
+                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
+                  {staffAttToday.absent} absent · {staffAttToday.late} late
                 </div>
               </Link>
             </StaggerItem>
@@ -1367,37 +1367,37 @@ export const DashboardPage: React.FC = () => {
               {canSeeFinance ? (
                 <Link
                   to="/fees"
-                  className="group surface-card-interactive rounded-2xl p-5 h-full flex flex-col justify-between"
+                  className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-                        <Wallet className="w-4.5 h-4.5" />
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                        <Wallet className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                       </div>
-                      <span className="text-xs font-semibold text-slate-700 truncate">Total Fees Collected</span>
+                      <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">Fees Collected</span>
                     </div>
-                    <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </div>
-                  <div className="mt-4 text-2xl sm:text-[26px] font-bold text-emerald-700 font-mono">
+                  <div className="mt-3 sm:mt-4 text-lg sm:text-[26px] font-bold text-emerald-700 font-mono truncate">
                     <AnimatedNumber value={feeSummary.collected} formatter={formatINR} />
                   </div>
-                  <div className="mt-2.5 space-y-1.5">
+                  <div className="mt-2 space-y-1">
                     <ProgressMeter percent={feeSummary.ratePct} colorClass="bg-emerald-600" />
-                    <div className="text-xs text-slate-500 tabular-nums">
-                      {feeSummary.ratePct}% of {formatINR(feeSummary.expected)} net expected
+                    <div className="text-[11px] sm:text-xs text-slate-500 tabular-nums truncate">
+                      {feeSummary.ratePct}% of {formatINR(feeSummary.expected)}
                     </div>
                   </div>
                 </Link>
               ) : (
-                <div className="surface-card rounded-2xl p-5 h-full flex flex-col justify-between bg-slate-50/80">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-slate-200/70 text-slate-500 flex items-center justify-center shrink-0">
-                      <Wallet className="w-4.5 h-4.5" />
+                <div className="surface-card rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between bg-slate-50/80">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-200/70 text-slate-500 flex items-center justify-center shrink-0">
+                      <Wallet className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                     </div>
-                    <span className="text-xs font-semibold text-slate-600">Total Fees Collected</span>
+                    <span className="text-[11px] sm:text-xs font-semibold text-slate-600">Fees Collected</span>
                   </div>
-                  <div className="mt-4 text-sm font-medium text-slate-500">Accounts &amp; Principal Only</div>
-                  <div className="mt-1 text-xs text-slate-400">Protected by role permissions</div>
+                  <div className="mt-3 sm:mt-4 text-xs sm:text-sm font-medium text-slate-500">Restricted</div>
+                  <div className="mt-1 text-[11px] sm:text-xs text-slate-400">Accounts &amp; Principal</div>
                 </div>
               )}
             </StaggerItem>
@@ -1406,42 +1406,42 @@ export const DashboardPage: React.FC = () => {
               {canSeeFinance ? (
                 <Link
                   to="/fees?status=overdue"
-                  className="group surface-card-interactive rounded-2xl p-5 h-full flex flex-col justify-between"
+                  className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-2 min-w-0">
                       <div
-                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 ${
                           feeSummary.overdueCount > 0 ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-700'
                         }`}
                       >
-                        <IndianRupee className="w-4.5 h-4.5" />
+                        <IndianRupee className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                       </div>
-                      <span className="text-xs font-semibold text-slate-700 truncate">Outstanding Fees</span>
+                      <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">Outstanding Fees</span>
                     </div>
-                    <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </div>
                   <div
-                    className={`mt-4 text-2xl sm:text-[26px] font-bold font-mono ${
+                    className={`mt-3 sm:mt-4 text-lg sm:text-[26px] font-bold font-mono truncate ${
                       feeSummary.overdueCount > 0 ? 'text-red-700' : 'text-slate-900'
                     }`}
                   >
                     <AnimatedNumber value={feeSummary.outstanding} formatter={formatINR} />
                   </div>
-                  <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
-                    {feeSummary.overdueCount} overdue student account{feeSummary.overdueCount === 1 ? '' : 's'}
+                  <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
+                    {feeSummary.overdueCount} overdue account{feeSummary.overdueCount === 1 ? '' : 's'}
                   </div>
                 </Link>
               ) : (
-                <div className="surface-card rounded-2xl p-5 h-full flex flex-col justify-between bg-slate-50/80">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-slate-200/70 text-slate-500 flex items-center justify-center shrink-0">
-                      <IndianRupee className="w-4.5 h-4.5" />
+                <div className="surface-card rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between bg-slate-50/80">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-200/70 text-slate-500 flex items-center justify-center shrink-0">
+                      <IndianRupee className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                     </div>
-                    <span className="text-xs font-semibold text-slate-600">Outstanding Fees</span>
+                    <span className="text-[11px] sm:text-xs font-semibold text-slate-600">Outstanding Fees</span>
                   </div>
-                  <div className="mt-4 text-sm font-medium text-slate-500">Accounts &amp; Principal Only</div>
-                  <div className="mt-1 text-xs text-slate-400">Protected by role permissions</div>
+                  <div className="mt-3 sm:mt-4 text-xs sm:text-sm font-medium text-slate-500">Restricted</div>
+                  <div className="mt-1 text-[11px] sm:text-xs text-slate-400">Accounts &amp; Principal</div>
                 </div>
               )}
             </StaggerItem>
@@ -1449,29 +1449,29 @@ export const DashboardPage: React.FC = () => {
             <StaggerItem>
               <Link
                 to="/students?tab=attention"
-                className="group surface-card-interactive rounded-2xl p-5 h-full flex flex-col justify-between"
+                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                      <Award className="w-4.5 h-4.5" />
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                      <Award className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                     </div>
-                    <span className="text-xs font-semibold text-slate-700 truncate">Academic Performance</span>
+                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">Academics</span>
                   </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </div>
-                <div className="mt-4 text-3xl font-bold text-slate-900 font-mono tabular-nums">
+                <div className="mt-3 sm:mt-4 text-2xl sm:text-3xl font-bold text-slate-900 font-mono tabular-nums">
                   {academicOverview.avgPct !== null ? (
                     <AnimatedNumber value={academicOverview.avgPct} formatter={(v) => `${v}%`} />
                   ) : (
                     '—'
                   )}
                 </div>
-                <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
-                  {academicOverview.latestExamName} ·{' '}
+                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
                   <span className={academicOverview.flaggedCount > 0 ? 'text-amber-700 font-semibold' : ''}>
-                    {academicOverview.flaggedCount} student{academicOverview.flaggedCount === 1 ? '' : 's'} flagged
+                    {academicOverview.flaggedCount} flagged
                   </span>
+                  <span className="hidden sm:inline"> · {academicOverview.latestExamName}</span>
                 </div>
               </Link>
             </StaggerItem>
@@ -1479,62 +1479,62 @@ export const DashboardPage: React.FC = () => {
             <StaggerItem>
               <Link
                 to="/staff?tab=leave"
-                className="group surface-card-interactive rounded-2xl p-5 h-full flex flex-col justify-between"
+                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 ${
                         pendingLeavesCount > 0 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-700'
                       }`}
                     >
-                      <ClipboardList className="w-4.5 h-4.5" />
+                      <ClipboardList className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                     </div>
-                    <span className="text-xs font-semibold text-slate-700 truncate">Pending Leave Approvals</span>
+                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">Pending Leaves</span>
                   </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </div>
                 <div
-                  className={`mt-4 text-3xl font-bold font-mono ${
+                  className={`mt-3 sm:mt-4 text-2xl sm:text-3xl font-bold font-mono ${
                     pendingLeavesCount > 0 ? 'text-amber-700' : 'text-slate-900'
                   }`}
                 >
                   <AnimatedNumber value={pendingLeavesCount} />
                 </div>
-                <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
-                  {substituteSlotsToday} substitute slot(s) covered on {formatDisplayDate(selectedDate)}
+                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
+                  {substituteSlotsToday} substitute slot{substituteSlotsToday === 1 ? '' : 's'}
                 </div>
               </Link>
             </StaggerItem>
 
-            <StaggerItem>
+            <StaggerItem className="col-span-2 lg:col-span-1">
               <Link
                 to="/complaints"
-                className="group surface-card-interactive rounded-2xl p-5 h-full flex flex-col justify-between"
+                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 ${
                         complaintStats.escalatedCount > 0
                           ? 'bg-red-50 text-red-700'
                           : 'bg-sky-50 text-sky-700'
                       }`}
                     >
-                      <MessageSquareWarning className="w-4.5 h-4.5" />
+                      <MessageSquareWarning className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                     </div>
-                    <span className="text-xs font-semibold text-slate-700 truncate">Unresolved Parent Complaints</span>
+                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight truncate">Parent Complaints</span>
                   </div>
                   <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </div>
                 <div
-                  className={`mt-4 text-3xl font-bold font-mono ${
+                  className={`mt-3 sm:mt-4 text-2xl sm:text-3xl font-bold font-mono ${
                     complaintStats.escalatedCount > 0 ? 'text-red-700' : 'text-slate-900'
                   }`}
                 >
                   <AnimatedNumber value={complaintStats.unresolvedCount} />
                 </div>
-                <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
+                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
                   {complaintStats.escalatedCount} escalated to Principal Office
                 </div>
               </Link>
@@ -1736,14 +1736,14 @@ export const DashboardPage: React.FC = () => {
                     <div className="text-slate-500">
                       Owner: <strong className="text-slate-700">{alert.responsible}</strong> · {alert.actionNeeded}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
                       {leaveItem && leaveItem.status === 'pending' && isPrincipalOrAdmin && (
                         <>
                           <button
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleQuickLeaveDecision(leaveItem, 'approved')}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg"
+                            className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg"
                           >
                             <Check className="w-3.5 h-3.5" /> Approve
                           </button>
@@ -1751,7 +1751,7 @@ export const DashboardPage: React.FC = () => {
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleQuickLeaveDecision(leaveItem, 'rejected')}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 disabled:opacity-50 rounded-lg"
+                            className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 disabled:opacity-50 rounded-lg"
                           >
                             <X className="w-3.5 h-3.5" /> Reject
                           </button>
@@ -1764,7 +1764,7 @@ export const DashboardPage: React.FC = () => {
                               type="button"
                               disabled={isBusy}
                               onClick={() => void handleQuickComplaintAction(complaintItem, 'escalate')}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg"
+                              className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg"
                             >
                               <AlertOctagon className="w-3.5 h-3.5" /> Escalate
                             </button>
@@ -1773,7 +1773,7 @@ export const DashboardPage: React.FC = () => {
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleQuickComplaintAction(complaintItem, 'resolve')}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg"
+                            className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg"
                           >
                             <Check className="w-3.5 h-3.5" /> Resolve
                           </button>
@@ -1783,7 +1783,7 @@ export const DashboardPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => openQuickFollowUp(studentFlagItem)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg"
+                          className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg"
                         >
                           <ClipboardList className="w-3.5 h-3.5" />
                           {studentFlagItem.activeFollowUp ? 'Update Follow-Up' : 'Assign Follow-Up'}
@@ -1791,7 +1791,7 @@ export const DashboardPage: React.FC = () => {
                       )}
                       <Link
                         to={alert.linkPath}
-                        className="ml-auto inline-flex items-center gap-1 font-semibold text-teal-700 hover:text-teal-900"
+                        className="ml-auto min-h-[38px] inline-flex items-center gap-1 px-2 font-semibold text-teal-700 hover:text-teal-900"
                       >
                         Open <ArrowRight className="w-3 h-3" />
                       </Link>
@@ -1869,7 +1869,7 @@ export const DashboardPage: React.FC = () => {
               Full Roll
             </Link>
           </div>
-          <div className="h-64 w-full">
+          <div className="h-56 sm:h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
                 data={attendanceTrendData}
@@ -1931,7 +1931,7 @@ export const DashboardPage: React.FC = () => {
                 Fee Ledger
               </Link>
             </div>
-            <div className="h-64 w-full">
+            <div className="h-56 sm:h-64 w-full">
               {classFeeChartData.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-xs text-slate-500">
                   No fee data recorded for the selected class/section filter.
@@ -1986,7 +1986,7 @@ export const DashboardPage: React.FC = () => {
                 Exam Marks
               </Link>
             </div>
-            <div className="h-64 w-full">
+            <div className="h-56 sm:h-64 w-full">
               {subjectPerfChartData.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-xs text-slate-500">
                   No exam marks recorded for the selected filters yet.

@@ -424,6 +424,15 @@ export interface SignupAutomationRecord {
   uid: string;
   email: string;
   fullName: string;
+  age?: number | null;
+  gender?: string;
+  phone?: string;
+  requestedRole?: string;
+  department?: string;
+  city?: string;
+  address?: string;
+  notes?: string;
+  profileSubmitted?: boolean;
   registrationMethod: string;
   schoolId: string;
   schoolName?: string;
