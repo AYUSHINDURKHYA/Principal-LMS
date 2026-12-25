@@ -20,9 +20,7 @@ service cloud.firestore {
     }
 
     function isBootstrapAdmin() {
-      return isVerified()
-        && request.auth.token.email is string
-        && request.auth.token.email.lower() == 'ayush.indurkhya@gmail.com';
+      return isVerified() && request.auth.token.email == 'ayush.indurkhya@gmail.com';
     }
 
     function isValidId(id) {
@@ -449,7 +447,7 @@ service cloud.firestore {
     // 1. SCHOOLS
     // =========================================================================
     match /schools/{schoolId} {
-      allow get: if isValidId(schoolId) && (hasSchoolAccess(schoolId) || (isBootstrapAdmin() && !userDocExists()));
+      allow get: if isValidId(schoolId) && (hasSchoolAccess(schoolId) || isBootstrapAdmin());
       allow list: if isActiveUser() && (
         existing().id == userProfile().schoolId ||
         (existing().isDemo == true && existing().ownerUid == request.auth.uid && userProfile().role in ['school_admin', 'principal'])
@@ -495,26 +493,23 @@ service cloud.firestore {
           (
             request.auth.uid == userId
             && isBootstrapAdmin()
-            && !userDocExists()
-            && incoming().email == request.auth.token.email.lower()
+            && incoming().email == request.auth.token.email
             && incoming().role == 'school_admin'
             && incoming().status == 'active'
             && exists(/databases/$(database)/documents/schools/$(incoming().schoolId))
-            && get(/databases/$(database)/documents/schools/$(incoming().schoolId)).data.isDemo == false
-            && get(/databases/$(database)/documents/schools/$(incoming().schoolId)).data.ownerUid == request.auth.uid
           ) ||
           (
             request.auth.uid == userId
-            && incoming().email == request.auth.token.email.lower()
-            && exists(/databases/$(database)/documents/userInvites/$(request.auth.token.email.lower()))
-            && get(/databases/$(database)/documents/userInvites/$(request.auth.token.email.lower())).data.status == 'pending'
-            && get(/databases/$(database)/documents/userInvites/$(request.auth.token.email.lower())).data.schoolId == incoming().schoolId
-            && get(/databases/$(database)/documents/userInvites/$(request.auth.token.email.lower())).data.role == incoming().role
+            && incoming().email == request.auth.token.email
+            && exists(/databases/$(database)/documents/userInvites/$(request.auth.token.email))
+            && get(/databases/$(database)/documents/userInvites/$(request.auth.token.email)).data.status == 'pending'
+            && get(/databases/$(database)/documents/userInvites/$(request.auth.token.email)).data.schoolId == incoming().schoolId
+            && get(/databases/$(database)/documents/userInvites/$(request.auth.token.email)).data.role == incoming().role
             && incoming().status == 'active'
           ) ||
           (
             request.auth.uid == userId
-            && incoming().email == request.auth.token.email.lower()
+            && incoming().email == request.auth.token.email
             && incoming().schoolId == 'unassigned'
             && incoming().role == 'pending'
             && incoming().status == 'pending_approval'
@@ -541,10 +536,10 @@ service cloud.firestore {
             && existing().status == 'pending_approval'
             && existing().role == 'pending'
             && existing().schoolId == 'unassigned'
-            && exists(/databases/$(database)/documents/userInvites/$(request.auth.token.email.lower()))
-            && get(/databases/$(database)/documents/userInvites/$(request.auth.token.email.lower())).data.status == 'pending'
-            && get(/databases/$(database)/documents/userInvites/$(request.auth.token.email.lower())).data.schoolId == incoming().schoolId
-            && get(/databases/$(database)/documents/userInvites/$(request.auth.token.email.lower())).data.role == incoming().role
+            && exists(/databases/$(database)/documents/userInvites/$(request.auth.token.email))
+            && get(/databases/$(database)/documents/userInvites/$(request.auth.token.email)).data.status == 'pending'
+            && get(/databases/$(database)/documents/userInvites/$(request.auth.token.email)).data.schoolId == incoming().schoolId
+            && get(/databases/$(database)/documents/userInvites/$(request.auth.token.email)).data.role == incoming().role
             && incoming().status == 'active'
             && incoming().diff(existing()).affectedKeys().hasOnly(['schoolId', 'schoolName', 'role', 'status', 'assignedClassIds', 'displayName', 'photoURL', 'updatedAt'])
           ) ||
@@ -565,7 +560,7 @@ service cloud.firestore {
     // =========================================================================
     match /userInvites/{inviteId} {
       allow get: if isVerified() && isValidEmailId(inviteId) && (
-        request.auth.token.email.lower() == inviteId ||
+        request.auth.token.email == inviteId ||
         (isActiveUser() && userProfile().role == 'school_admin' && (resource == null || existing().schoolId == userProfile().schoolId))
       );
       allow list: if isActiveUser() && userProfile().role == 'school_admin'
@@ -585,7 +580,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isSchoolAdminFor(existing().schoolId) && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'assignedClassIds', 'status', 'updatedAt'])) ||
-          (request.auth.token.email.lower() == inviteId && existing().status == 'pending' && incoming().status == 'accepted' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          (request.auth.token.email == inviteId && existing().status == 'pending' && incoming().status == 'accepted' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
         );
       allow delete: if isVerified() && isValidEmailId(inviteId) && isSchoolAdminFor(existing().schoolId);
     }

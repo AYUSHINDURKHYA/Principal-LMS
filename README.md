@@ -124,61 +124,40 @@ npm run build
 
 ## Deploying to Vercel via GitHub
 
-1. Push this repository to GitHub (`.gitignore` excludes `.env*` and private key files; `vercel.json` serves `/api/*` serverless routes, routes all other paths to `/index.html`, and schedules daily recovery at `/api/recover-signups`).
+1. Push this repository to GitHub (`.gitignore` already excludes `.env*`, `functions/lib/`, and private key files; `vercel.json` configures SPA routing rewrites to `/index.html`).
 2. Import the GitHub repository in [Vercel](https://vercel.com/).
 3. Set the Framework Preset to **Vite** (`npm run build`, output directory `dist`).
-4. Add the frontend `VITE_*` variables and **server-only** automation variables (see `.env.example`) in **Vercel Project Settings → Environment Variables**.
+4. Add all `VITE_FIREBASE_*` (including `VITE_FIREBASE_FUNCTIONS_REGION`) and `VITE_BOOTSTRAP_ADMIN_EMAIL` variables in **Vercel Project Settings → Environment Variables**.
 5. Deploy, then add your Vercel domain (`*.vercel.app` or custom domain) to **Firebase Console → Authentication → Settings → Authorized domains**.
 
 ---
 
-## Automated Signup Workflow (Zero-Key Apps Script + Firestore REST + Gmail)
+## Automated Signup Workflow (Make.com Webhook via Cloud Functions 2nd Gen)
 
-No Firebase Blaze upgrade, Cloud Functions, Resend API key, or Google Cloud service-account keys are required. Whenever a **new user** signs in with Google for the first time, the app creates their Firestore profile at `users/{uid}` and calls **`POST /api/signup-automation`** (`keepalive: true`) with their verified Firebase ID token.
+Whenever a **new user** signs up for the first time with Google Sign-In, the app creates their Firestore profile at `users/{uid}` exactly once. This triggers the 2nd-gen Cloud Function `onUserProfileCreated` (`functions/src/index.ts`), which sends one idempotent JSON payload to your **Make.com custom webhook** and persists the delivery status in `signupAutomations/{uid}`:
 
-### API Routes (`/api/*`)
+1. **Make.com Custom Webhook** (`functions/src/makeService.ts`):
+   - Sends a structured JSON signup payload (including UTC ISO and `Asia/Kolkata` IST date/time fields plus `idempotencyKey: "signup-<uid>"`) to your HTTPS Make.com webhook (`https://hook.<region>.make.com/...`).
+   - Validates the destination host, supports optional `MAKE_WEBHOOK_API_KEY` (`x-make-apikey` header), retries transient 429/5xx/network failures with backoff, redacts the secret webhook path from errors, and tracks status in `signupAutomations/{uid}.makeWebhook`.
+2. **Administrator Monitoring & Safe Retries**:
+   - Authorized School Administrators can view live webhook delivery status, error details, server configuration health (`getSignupAutomationHealth`), and safely retry failed or pending webhook deliveries (`retrySignupAutomation`) under **School Settings → Automation Status**.
 
-| Route | Auth | Purpose |
-| --- | --- | --- |
-| `POST /api/signup-automation` | Verified Firebase ID token (caller's own UID only) | Reads `users/{uid}` via Firestore REST using the caller's own token, then atomically logs one UID-deduplicated row and sends one welcome email via Google Apps Script (`MailApp`) under a script lock (idempotent on repeat logins). |
-| `GET /api/automation-health` | Active `school_admin` ID token | Returns non-secret readiness flags, a read-only `Signups` sheet check, and live Gmail authorization/daily quota status. |
-| `GET /api/automation-records` | Active `school_admin` ID token (tenant-isolated) | Loads signup automation execution logs from the `Signups` tab ledger scoped to the admin's school and `unassigned` signups. |
-| `POST /api/automation-retry` | Active `school_admin` ID token (tenant-isolated) | Safely retries incomplete/failed steps for a given UID without duplicating synced rows or locked emails. |
-| `GET/POST /api/recover-signups` | `Bearer <CRON_SECRET>` OR active `school_admin` | Recovers pending, stale-processing, or failed welcome emails logged in the `Signups` tab ledger. Scheduled daily in `vercel.json` (`0 2 * * *`). |
+### Server-Side Setup & Deployment Steps
 
-### Zero-Key Setup Steps (Google Sheets Apps Script + Gmail + Vercel)
-
-1. Open Google Sheet `1_sU5P4rT4AyezNoK9SrZOh5T0jywUkRs4BrSs_5bVLc` (ensure tab `Signups` exists) → **Extensions → Apps Script**.
-2. Replace `Code.gs` with the contents of **`google-apps-script/SignupAutomation.gs`** and save.
-3. In Apps Script **Project Settings → Script Properties**, add:
-   - `SHEETS_WEBHOOK_SECRET` = a long random secret (generate with `openssl rand -hex 32`)
-   - *(Optional)* `SHEET_TAB_NAME` = `Signups`
-   - *(Optional)* `DISPLAY_TIMEZONE` = `Asia/Kolkata`
-   - *(Optional)* `WELCOME_EMAIL_SENDER_NAME` = `Principal's School Management System`
-4. **Authorize Gmail sending (one-time)**: select **`authorizeAndCheckGmail`** from the editor toolbar and click **Run** → approve the permission prompt ("Send email as you"; `MailApp` does **not** ask for inbox read/delete access).
-5. Click **Deploy → New deployment → Web app** (or **Manage deployments → Edit → New version** if updating an existing deployment):
-   - **Execute as:** `Me` (welcome emails are sent from this Google account)
-   - **Who has access:** `Anyone`
-   - Copy the deployed `https://script.google.com/macros/s/.../exec` URL.
-6. Add these **server-only** environment variables in **Vercel Project Settings → Environment Variables** (never prefix secrets with `VITE_`):
-   - `GOOGLE_APPS_SCRIPT_WEB_APP_URL=https://script.google.com/macros/s/<DEPLOYMENT_ID>/exec`
-   - `SHEETS_WEBHOOK_SECRET=<same-secret-as-Apps-Script-Script-Properties>`
-   - `GOOGLE_SHEET_ID=1_sU5P4rT4AyezNoK9SrZOh5T0jywUkRs4BrSs_5bVLc`
-   - `GOOGLE_SHEET_TAB_NAME=Signups`
-   - `FIREBASE_PROJECT_ID=civic-scope-wg33w`
-   - `FIRESTORE_DATABASE_ID=ai-studio-47050fff-f502-4a08-8482-4c98e9e3d5c2`
-   - `BOOTSTRAP_ADMIN_EMAIL=ayush.indurkhya@gmail.com`
-   - `DISPLAY_TIMEZONE=Asia/Kolkata`
-   - `APP_BASE_URL=https://<your-app>.vercel.app`
-   - `CRON_SECRET=<random-32+-char-secret>`
-   - *(Optional)* `WELCOME_EMAIL_SENDER_NAME=Principal's School Management System`
-   - Remove legacy `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `RESEND_WEBHOOK_SECRET` variables from Vercel if present.
-7. **End-to-End Acceptance Test** (after deploying to Vercel):
-   - Open **School Settings → Automation Status** and verify: Apps Script URL `Configured`, Webhook Secret `Configured`, Google Sheet `Connected (Signups)`, Gmail (Apps Script) `Ready (<N> left today)`.
-   - Sign in with a **brand-new Google account** → confirm 1 doc in `users/{uid}`, 1 row appended in `Signups` (with `Asia/Kolkata` IST timestamp and status columns `I–T`), and 1 welcome email received from your connected Gmail account.
-   - Sign out and sign back in with the same account → confirm zero duplicate rows and zero duplicate emails.
-   - Click **Recover Pending** to confirm completed/sent emails are skipped safely.
-
-> **Gmail Limits & Notes:** Personal `@gmail.com` accounts allow **100 recipients/day**; Google Workspace accounts allow **1,500 recipients/day** (rolling 24-hour window). `MailApp` does not provide delivery/bounce webhooks—`Completed` means Gmail accepted and sent the message, and any bounce replies arrive directly in the script owner's Gmail inbox. Column `N`'s existing header (`Resend Message ID`) is kept unchanged so existing `Signups` sheets stay compatible; it now stores a Gmail reference (`gmail:<uid>:<timestamp>`).
->
-> **Limitation:** Without a GCP service-account key, scheduled cron recovery cannot scan Firestore `users/` directly. If a new user closes their browser *before* the very first `POST /api/signup-automation` request leaves the tab, it recovers automatically on their next sign-in. Once logged in the `Signups` tab, cron recovery handles any later email retries automatically.
+1. **Ensure Firebase Project Is on Blaze Plan** (required for 2nd-gen Cloud Functions & outbound HTTP calls).
+2. **Configure `functions/.env`**:
+   ```bash
+   cp functions/.env.example functions/.env
+   ```
+   - Set `MAKE_WEBHOOK_URL="https://hook.<region>.make.com/<your-webhook-id>"` to connect your Make.com scenario (never commit `functions/.env` to Git).
+   - Optionally set `MAKE_WEBHOOK_API_KEY` if you enabled API key verification on your Make.com custom webhook.
+   - Verify `FIRESTORE_DATABASE_ID`, `FUNCTIONS_REGION`, `DISPLAY_TIMEZONE` (`Asia/Kolkata`), and `BOOTSTRAP_ADMIN_EMAIL`.
+3. **Deploy Cloud Functions & Firestore Rules**:
+   ```bash
+   npm --prefix functions install
+   npm --prefix functions run build
+   firebase deploy --only firestore:rules,functions
+   ```
+4. **End-to-End Verification**:
+   - Sign in with a brand-new Google account -> verify 1 profile in `users/{uid}`, 1 Make.com webhook execution, and delivery status shown in **School Settings → Automation Status**.
+   - Sign out and sign back in with the same account -> verify zero duplicate webhook triggers.

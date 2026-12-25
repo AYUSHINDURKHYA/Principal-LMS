@@ -420,7 +420,7 @@
     },
     "SignupAutomation": {
       "title": "SignupAutomation",
-      "description": "Server-managed idempotent automation status record keyed by Firebase UID tracking Google Sheets sync and Resend welcome email execution.",
+      "description": "Server-managed idempotent automation status record keyed by Firebase UID tracking Make.com webhook delivery.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -432,15 +432,14 @@
         "accountStatus": { "type": "string", "maxLength": 64 },
         "registrationDate": { "type": "string", "maxLength": 32 },
         "registrationTime": { "type": "string", "maxLength": 32 },
-        "overallStatus": { "type": "string", "enum": ["processing", "completed", "partial_failure", "failed"] },
-        "googleSheets": { "type": "object" },
-        "welcomeEmail": { "type": "object" },
+        "overallStatus": { "type": "string", "enum": ["processing", "completed", "failed"] },
+        "makeWebhook": { "type": "object" },
         "lastEventId": { "type": "string", "maxLength": 128 },
         "lastExecutionAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "email", "fullName", "registrationMethod", "schoolId", "accountStatus", "registrationDate", "registrationTime", "overallStatus", "googleSheets", "welcomeEmail", "createdAt", "updatedAt"]
+      "required": ["uid", "email", "fullName", "registrationMethod", "schoolId", "accountStatus", "registrationDate", "registrationTime", "overallStatus", "makeWebhook", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -464,6 +463,6 @@
     "/feePayments/{paymentId}": { "schema": { "$ref": "#/entities/FeePayment" }, "description": "Student fee ledgers, concessions, and receipts." },
     "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Action-required school notifications." },
     "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable school activity and audit logs." },
-    "/signupAutomations/{uid}": { "schema": { "$ref": "#/entities/SignupAutomation" }, "description": "Server-only idempotent signup automation tracking records for Google Sheets sync and Resend welcome emails." }
+    "/signupAutomations/{uid}": { "schema": { "$ref": "#/entities/SignupAutomation" }, "description": "Server-only idempotent signup automation tracking records for Make.com webhook delivery." }
   }
 }

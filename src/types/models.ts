@@ -407,27 +407,17 @@ export interface PriorityAlert {
   department?: string;
 }
 
-export type AutomationTaskStatus =
-  | 'pending'
-  | 'processing'
-  | 'completed'
-  | 'accepted'
-  | 'delivered'
-  | 'bounced'
-  | 'failed';
-export type AutomationOverallStatus = 'processing' | 'completed' | 'partial_failure' | 'failed';
-
-export type TimestampLike = Timestamp | string | null;
+export type AutomationTaskStatus = 'pending' | 'processing' | 'completed' | 'failed';
+export type AutomationOverallStatus = 'processing' | 'completed' | 'failed';
 
 export interface AutomationStepRecord {
   status: AutomationTaskStatus;
   attempts: number;
-  completedAt?: TimestampLike;
-  lastAttemptAt?: TimestampLike;
+  completedAt?: Timestamp | null;
+  lastAttemptAt?: Timestamp | null;
   errorMessage?: string | null;
   externalId?: string | null;
   details?: string | null;
-  lastWebhookEvent?: string | null;
 }
 
 export interface SignupAutomationRecord {
@@ -440,40 +430,19 @@ export interface SignupAutomationRecord {
   accountStatus: string;
   registrationDate: string;
   registrationTime: string;
-  registrationUtcIso?: string | null;
   overallStatus: AutomationOverallStatus;
-  googleSheets: AutomationStepRecord;
-  welcomeEmail: AutomationStepRecord;
+  makeWebhook?: AutomationStepRecord;
   lastEventId?: string;
-  lastExecutionAt?: TimestampLike;
-  createdAt?: TimestampLike;
-  updatedAt?: TimestampLike;
+  lastExecutionAt?: Timestamp;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
 }
 
-export type GoogleSheetAccessStatus =
-  | 'verified'
-  | 'unconfigured'
-  | 'permission_denied'
-  | 'not_found'
-  | 'error';
-
 export interface AutomationHealthStatus {
-  runtime: 'vercel_serverless';
-  architecture: 'spark_apps_script_gmail';
   deployed: boolean;
-  appsScriptConfigured: boolean;
-  appsScriptSecretConfigured: boolean;
-  googleSheetConfigured: boolean;
-  googleSheetId: string;
-  googleSheetTabName: string;
-  googleSheetAccessStatus?: GoogleSheetAccessStatus;
-  googleSheetAccessMessage?: string;
-  gmailConfigured: boolean;
-  gmailRemainingQuota?: number | null;
-  gmailSenderEmail?: string;
-  appBaseUrlConfigured?: boolean;
-  cronSecretConfigured: boolean;
-  displayTimezone: string;
+  makeWebhookConfigured: boolean;
+  makeWebhookHost?: string;
+  makeWebhookAuthConfigured?: boolean;
   firestoreDatabaseId: string;
   missingRequirements: string[];
 }
