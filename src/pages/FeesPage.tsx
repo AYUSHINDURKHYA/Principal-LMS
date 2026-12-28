@@ -62,6 +62,7 @@ import {
 } from '../utils/formatters';
 import { buildFeeReminderTemplates, type ParentMessageDraft } from '../utils/messageTemplates';
 import {
+  downloadCompleteFeeLedgerPDF,
   downloadExecutiveReportPDF,
   downloadFeeDefaulterNoticePDF,
   downloadFeeReceiptPDF,
@@ -170,6 +171,10 @@ export const FeesPage: React.FC = () => {
   const [messageDraft, setMessageDraft] = useState<ParentMessageDraft | null>(null);
 
   const classMap = useMemo(() => new Map(data.classes.map((c) => [c.id, c.name])), [data.classes]);
+  const classOrderMap = useMemo(
+    () => new Map(data.classes.map((c, idx) => [c.id, c.order ?? idx])),
+    [data.classes]
+  );
   const sectionMap = useMemo(() => new Map(data.sections.map((s) => [s.id, s.name])), [data.sections]);
   const studentMap = useMemo(() => new Map(data.students.map((s) => [s.id, s])), [data.students]);
   const today = todayISO();
@@ -678,6 +683,40 @@ export const FeesPage: React.FC = () => {
     showToast('Class-wise Fee Summary PDF downloaded.');
   };
 
+  const handleDownloadCompleteLedgerPDF = (mode: 'complete' | 'filtered' = 'complete') => {
+    const records = mode === 'filtered' ? filteredLedgers : data.feePayments;
+    if (records.length === 0) {
+      showToast('No fee ledger records available to export.', 'error');
+      return;
+    }
+
+    const activeFilterParts: string[] = [];
+    if (mode === 'filtered') {
+      if (classFilter !== 'all') activeFilterParts.push(classMap.get(classFilter) || 'Selected Class');
+      if (statusFilter !== 'all') activeFilterParts.push(statusFilter.toUpperCase());
+      if (agingFilter !== 'all') activeFilterParts.push(`Aging ${agingFilter}d`);
+      if (search.trim()) activeFilterParts.push(`Search "${search.trim()}"`);
+    }
+
+    const scopeLabel =
+      mode === 'filtered' && activeFilterParts.length > 0
+        ? activeFilterParts.join(' · ')
+        : 'Complete School Ledger (All Classes & Statuses)';
+
+    downloadCompleteFeeLedgerPDF({
+      school: activeSchool,
+      payments: records,
+      classMap,
+      sectionMap,
+      classOrderMap,
+      scopeLabel,
+      generatedBy: appUser?.displayName || appUser?.email,
+    });
+    showToast(
+      `Complete INR fee ledger PDF downloaded (${records.length} account${records.length === 1 ? '' : 's'}).`
+    );
+  };
+
   const overdueQueueAccounts = useMemo(() => {
     return data.feePayments
       .filter((f) => {
@@ -883,8 +922,8 @@ export const FeesPage: React.FC = () => {
           ]}
         />
 
-        <div className="flex flex-wrap items-center gap-2.5 pr-1">
-          <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 whitespace-nowrap">
+        <div className="flex flex-wrap items-center gap-2 pr-1">
+          <span className="hidden xl:inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 whitespace-nowrap mr-1">
             <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
             {canWriteFinance ? 'Accounts entry enabled' : 'Read-only overview'}
           </span>
@@ -893,7 +932,15 @@ export const FeesPage: React.FC = () => {
             onClick={handleDownloadClassFeePDF}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <FileText className="w-3.5 h-3.5" /> Fee Report PDF
+            <FileText className="w-3.5 h-3.5" /> Summary PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDownloadCompleteLedgerPDF('complete')}
+            disabled={data.feePayments.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-800 hover:bg-teal-900 disabled:bg-slate-300 disabled:text-slate-500 rounded-lg whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed shadow-xs transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" /> Complete Ledger PDF
           </button>
         </div>
       </div>
@@ -959,9 +1006,18 @@ export const FeesPage: React.FC = () => {
                     ])
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" /> CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDownloadCompleteLedgerPDF('filtered')}
+                disabled={filteredLedgers.length === 0}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 disabled:opacity-50 rounded-lg cursor-pointer whitespace-nowrap"
+                title="Export currently filtered fee ledger view to PDF"
+              >
+                <FileText className="w-3.5 h-3.5" /> Ledger PDF ({filteredLedgers.length})
               </button>
               <button
                 type="button"

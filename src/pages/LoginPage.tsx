@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertCircle,
-  BookOpenCheck,
   CheckCircle2,
   ChevronDown,
   Eye,
@@ -18,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { savePendingSignupDraft } from '../services/automationService';
+import { BRAND_LOGO_URL, BRAND_NAME, BRAND_TAGLINE } from '../constants/branding';
 import campusHeroImg from '../assets/images/login_campus_hero_1797930551862.jpg';
 import { EASE_SETTLE, SPRING_CARD, StaggerGrid, StaggerItem } from '../components/ui/VisualKit';
 
@@ -219,14 +219,23 @@ export const LoginPage: React.FC = () => {
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={SPRING_CARD}
-          className="relative z-10 flex items-center gap-2.5 sm:gap-3"
+          className="relative z-10 flex items-center gap-3"
         >
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-teal-500 to-teal-700 text-white flex items-center justify-center shadow-lg shadow-teal-950/40 shrink-0">
-            <BookOpenCheck className="w-4 h-4 sm:w-5 sm:h-5" />
+          <div className="h-12 sm:h-14 rounded-2xl bg-white px-3 py-1.5 flex items-center justify-center shadow-lg shadow-black/25 shrink-0 overflow-hidden">
+            <img
+              src={BRAND_LOGO_URL}
+              alt={`${BRAND_NAME} logo`}
+              className="h-full w-auto object-contain"
+            />
           </div>
-          <span className="text-base sm:text-lg font-bold tracking-tight text-white">
-            Principal&apos;s ERP
-          </span>
+          <div className="min-w-0">
+            <div className="text-lg sm:text-xl font-extrabold tracking-[0.08em] text-white leading-tight font-display">
+              {BRAND_NAME}
+            </div>
+            <div className="text-[10px] sm:text-[11px] font-semibold tracking-[0.12em] text-teal-300 leading-tight mt-0.5">
+              {BRAND_TAGLINE}
+            </div>
+          </div>
         </motion.div>
 
         {/* Crisp Hero Copy & Glass Capability Grid */}

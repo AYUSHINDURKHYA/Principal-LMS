@@ -7,7 +7,6 @@ import {
   Bell,
   BellOff,
   BellRing,
-  BookOpenCheck,
   Box,
   CheckCheck,
   ClipboardCheck,
@@ -38,6 +37,7 @@ import { clearReadNotifications, markNotificationRead } from '../services/firest
 import type { UserRole } from '../types/models';
 import { formatTimestamp, roleLabel } from '../utils/formatters';
 import { EASE_SETTLE, SPRING_SNAPPY } from './ui/VisualKit';
+import { BRAND_LOGO_URL, BRAND_NAME, BRAND_TAGLINE } from '../constants/branding';
 
 interface NavItem {
   to: string;
@@ -272,20 +272,29 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         <Link
           to="/dashboard"
           onClick={() => setMobileOpen(false)}
-          title={collapsed ? "Principal's ERP" : undefined}
-          className={`flex items-center text-white group min-w-0 ${collapsed ? 'justify-center' : 'gap-3'}`}
+          title={collapsed ? `${BRAND_NAME} — ${BRAND_TAGLINE}` : undefined}
+          className={`flex items-center text-white group min-w-0 ${collapsed ? 'justify-center' : 'gap-2.5'}`}
         >
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-500 to-teal-700 text-white flex items-center justify-center shrink-0 shadow-lg shadow-teal-950/50 transition-transform duration-200 group-hover:scale-105">
-            <BookOpenCheck className="w-4 h-4" />
+          <div className="w-10 h-10 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-lg shadow-black/25 transition-transform duration-200 group-hover:scale-105 overflow-hidden">
+            <img
+              src={BRAND_LOGO_URL}
+              alt={`${BRAND_NAME} logo`}
+              className="w-full h-full object-contain"
+            />
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <div className="text-sm font-bold tracking-tight leading-tight text-white truncate">
-                Principal&apos;s ERP
+              <div className="text-[15px] font-extrabold tracking-[0.06em] leading-tight text-white truncate font-display">
+                {BRAND_NAME}
               </div>
-              <div className="text-[11px] text-slate-400 line-clamp-2 leading-snug mt-0.5">
-                {activeSchool?.name || 'School Management'}
+              <div className="text-[9px] font-semibold tracking-[0.08em] text-teal-300 leading-tight mt-0.5 truncate">
+                {BRAND_TAGLINE}
               </div>
+              {activeSchool?.name && (
+                <div className="text-[10px] text-slate-400 truncate leading-snug mt-0.5">
+                  {activeSchool.name}
+                </div>
+              )}
             </div>
           )}
         </Link>

@@ -6,7 +6,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
-import { BookOpenCheck } from 'lucide-react';
+import { BRAND_LOGO_URL, BRAND_NAME, BRAND_TAGLINE } from './constants/branding';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SchoolDataProvider } from './context/SchoolDataContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -40,15 +40,22 @@ const AuthenticatedRoutes: React.FC = () => {
 
   if (gateState === 'loading') {
     return (
-      <div className="min-h-screen bg-[#F3F6FA] flex flex-col items-center justify-center gap-4">
-        <div className="w-12 h-12 rounded-2xl bg-[#0B1220] text-white flex items-center justify-center shadow-lg">
-          <BookOpenCheck className="w-6 h-6 text-teal-400" />
+      <div className="min-h-screen bg-[#F3F6FA] flex flex-col items-center justify-center gap-4 px-4">
+        <div className="h-20 rounded-2xl bg-white px-5 py-2.5 flex items-center justify-center shadow-md border border-slate-200/80">
+          <img
+            src={BRAND_LOGO_URL}
+            alt={`${BRAND_NAME} logo`}
+            className="h-full w-auto object-contain"
+          />
         </div>
-        <div className="flex flex-col items-center gap-1.5">
+        <div className="flex flex-col items-center gap-2">
+          <p className="text-[11px] font-bold tracking-[0.14em] text-[#001845] font-display">
+            {BRAND_TAGLINE}
+          </p>
           <div className="w-32 h-1 bg-slate-200 rounded-full overflow-hidden">
             <div className="h-full w-1/2 bg-teal-600 rounded-full animate-pulse" />
           </div>
-          <p className="text-xs font-medium text-slate-600">Loading your school workspace...</p>
+          <p className="text-xs font-medium text-slate-500">Loading your school workspace...</p>
         </div>
       </div>
     );

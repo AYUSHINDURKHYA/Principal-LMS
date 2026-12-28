@@ -212,7 +212,9 @@ export const AccessPendingPage: React.FC = () => {
                 ? 'Registration Submitted — Pending Approval'
                 : 'Complete Your First-Time Signup'}
             </h1>
-            <p className="text-xs text-slate-500">Principal&apos;s School Management System</p>
+            <p className="text-xs font-semibold tracking-wide text-slate-500">
+              SCOLVYA · LESS CHASING MORE LEADING
+            </p>
           </div>
         </div>
 
