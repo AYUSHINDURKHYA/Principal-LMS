@@ -33,6 +33,7 @@ import { useSchoolData } from '../context/SchoolDataContext';
 import { useToast } from './Toast';
 import { GlobalSearchModal } from './GlobalSearchModal';
 import { MobileApprovalsSheet } from './MobileApprovalsSheet';
+import { SchoolChatbot } from './SchoolChatbot';
 import { clearReadNotifications, markNotificationRead } from '../services/firestoreService';
 import type { UserRole } from '../types/models';
 import { formatTimestamp, roleLabel } from '../utils/formatters';
@@ -98,6 +99,16 @@ const ROUTE_TITLES: Record<string, string> = {
   '/fees': 'Fee & Financial Overview',
   '/campus-3d': '3D Campus',
   '/settings': 'School Administration & Settings',
+};
+
+const MOBILE_ROUTE_TITLES: Record<string, string> = {
+  '/dashboard': 'Dashboard',
+  '/staff': 'Staff',
+  '/students': 'Students',
+  '/complaints': 'Queries',
+  '/fees': 'Fees',
+  '/campus-3d': '3D Campus',
+  '/settings': 'Settings',
 };
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -470,18 +481,18 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         }`}
       >
         {/* Contextual Frosted Glass Top Header */}
-        <header className="sticky top-0 z-20 bg-white/80 backdrop-blur-xl border-b border-white/70 shadow-[0_1px_16px_-8px_rgba(15,23,42,0.16)] px-3.5 sm:px-6 h-14 lg:h-16 flex items-center justify-between gap-2 sm:gap-4 safe-pt">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <header className="sticky top-0 z-20 bg-white/85 backdrop-blur-xl border-b border-white/70 shadow-[0_1px_16px_-8px_rgba(15,23,42,0.16)] px-3 sm:px-6 h-14 lg:h-16 flex items-center justify-between gap-2 sm:gap-4 safe-pt">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden inline-flex items-center justify-center min-w-[40px] min-h-[40px] -ml-1.5 text-slate-700 hover:text-slate-900 rounded-xl hover:bg-slate-100/80 transition-colors cursor-pointer shrink-0"
+              className="lg:hidden inline-flex items-center justify-center w-9 h-9 -ml-1 text-slate-700 hover:text-slate-900 rounded-xl hover:bg-slate-100/80 transition-colors cursor-pointer shrink-0"
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-500">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-500 min-w-0">
                 <span className="truncate">{activeSchool?.name || 'School Workspace'}</span>
                 <span aria-hidden="true" className="hidden sm:inline">/</span>
                 <span className="hidden sm:inline tabular-nums shrink-0">
@@ -489,17 +500,20 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 </span>
               </div>
               <h1 className="text-[15px] sm:text-lg font-bold text-slate-900 truncate leading-tight">
-                {currentTitle}
+                <span className="sm:hidden">
+                  {MOBILE_ROUTE_TITLES[location.pathname] || currentTitle}
+                </span>
+                <span className="hidden sm:inline">{currentTitle}</span>
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <motion.button
               type="button"
               whileTap={{ scale: 0.96 }}
               onClick={() => setSearchOpen(true)}
-              className="inline-flex items-center justify-center sm:gap-2.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 sm:px-3.5 sm:py-2 text-xs font-medium text-slate-600 bg-white/80 backdrop-blur-sm border border-slate-200/80 hover:bg-white hover:border-teal-600/40 hover:text-slate-900 rounded-xl transition-all whitespace-nowrap cursor-pointer shadow-xs"
+              className="inline-flex items-center justify-center sm:gap-2.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-3.5 sm:py-2 text-xs font-medium text-slate-600 bg-white/80 backdrop-blur-sm border border-slate-200/80 hover:bg-white hover:border-teal-600/40 hover:text-slate-900 rounded-xl transition-all whitespace-nowrap cursor-pointer shadow-xs"
               title="Quick Search (Cmd+K / Ctrl+K)"
               aria-label="Quick Search"
             >
@@ -515,7 +529,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               whileTap={{ scale: 0.96 }}
               onClick={() => void refreshData()}
               disabled={loading}
-              className="inline-flex items-center justify-center sm:gap-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 sm:px-3 sm:py-2 text-xs font-medium text-slate-700 bg-white/80 backdrop-blur-sm border border-slate-200/80 hover:bg-white hover:border-slate-300 rounded-xl transition-all whitespace-nowrap cursor-pointer shadow-xs"
+              className="inline-flex items-center justify-center sm:gap-1.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-2 text-xs font-medium text-slate-700 bg-white/80 backdrop-blur-sm border border-slate-200/80 hover:bg-white hover:border-slate-300 rounded-xl transition-all whitespace-nowrap cursor-pointer shadow-xs"
               title="Refresh data from Firestore"
               aria-label="Refresh data"
             >
@@ -528,7 +542,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 type="button"
                 whileTap={{ scale: 0.94 }}
                 onClick={() => setApprovalsOpen(true)}
-                className="relative inline-flex items-center justify-center sm:gap-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 sm:px-3 sm:py-2 text-xs font-medium text-slate-700 bg-white/80 backdrop-blur-sm border border-slate-200/80 hover:bg-white hover:border-teal-600/40 rounded-xl transition-all whitespace-nowrap cursor-pointer shadow-xs"
+                className="relative inline-flex items-center justify-center sm:gap-1.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-2 text-xs font-medium text-slate-700 bg-white/80 backdrop-blur-sm border border-slate-200/80 hover:bg-white hover:border-teal-600/40 rounded-xl transition-all whitespace-nowrap cursor-pointer shadow-xs"
                 title="Quick Approvals"
                 aria-label={`Open approvals${pendingApprovalsCount > 0 ? ` (${pendingApprovalsCount} pending)` : ''}`}
               >
@@ -539,7 +553,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={SPRING_SNAPPY}
-                    className="absolute -top-1 -right-1 sm:static sm:ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-sm"
+                    className="absolute -top-1 -right-1 sm:static sm:ml-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-sm"
                   >
                     {pendingApprovalsCount > 9 ? '9+' : pendingApprovalsCount}
                   </motion.span>
@@ -551,7 +565,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               type="button"
               whileTap={{ scale: 0.94 }}
               onClick={() => setNotifOpen((v) => !v)}
-              className="relative inline-flex items-center justify-center min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 sm:w-9 sm:h-9 text-slate-700 bg-white/80 backdrop-blur-sm border border-slate-200/80 hover:bg-white hover:border-slate-300 rounded-xl transition-all cursor-pointer shadow-xs"
+              className="relative inline-flex items-center justify-center w-9 h-9 text-slate-700 bg-white/80 backdrop-blur-sm border border-slate-200/80 hover:bg-white hover:border-slate-300 rounded-xl transition-all cursor-pointer shadow-xs"
               aria-label="Open notifications"
             >
               <Bell className="w-4 h-4" />
@@ -560,7 +574,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
                   transition={SPRING_SNAPPY}
-                  className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-sm"
+                  className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-sm"
                 >
                   {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
                 </motion.span>
@@ -573,21 +587,25 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         {isDemoMode && (
           <div
             role="status"
-            className="bg-teal-900 text-white px-3.5 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs border-b border-teal-800"
+            className="bg-teal-900 text-white px-3.5 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs border-b border-teal-800"
           >
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <GraduationCap className="w-4 h-4 text-teal-300 shrink-0" />
-              <span className="leading-snug break-words">
-                <strong>Demo Mode:</strong> {activeSchool?.name || 'St. Joseph Senior Secondary School'} — isolated sample data
+            <div className="flex items-start sm:items-center gap-2 min-w-0">
+              <GraduationCap className="w-4 h-4 text-teal-300 shrink-0 mt-0.5 sm:mt-0" />
+              <span className="leading-snug min-w-0">
+                <strong>Demo Mode:</strong> {activeSchool?.name || 'St. Joseph Senior Secondary School'}
+                <span className="hidden min-[440px]:inline"> — isolated sample data</span>
               </span>
             </div>
             <button
               type="button"
               onClick={() => void switchWorkspace('operational')}
-              className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/15 hover:bg-white/25 text-white rounded-lg font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white rounded-lg font-medium transition-colors max-w-full sm:max-w-[270px] cursor-pointer shrink-0"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Exit to {operationalSchool?.name || 'My School'}
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">Exit Demo</span>
+              <span className="hidden sm:inline truncate">
+                Exit to {operationalSchool?.name || 'My School'}
+              </span>
             </button>
           </div>
         )}
@@ -630,7 +648,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         )}
 
         {/* Animated Page Viewport */}
-        <main className="flex-1 p-3.5 pb-20 sm:p-6 sm:pb-24 lg:p-7 lg:pb-7 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-3.5 pb-28 sm:p-6 sm:pb-24 lg:p-7 lg:pb-7 max-w-[1440px] w-full mx-auto min-w-0">
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
@@ -648,9 +666,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile Quick Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/90 backdrop-blur-2xl border-t border-slate-200/80 shadow-[0_-8px_28px_-12px_rgba(15,23,42,0.18)] safe-pb"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-2xl border-t border-slate-200/80 shadow-[0_-8px_28px_-12px_rgba(15,23,42,0.18)] pb-[max(0.45rem,env(safe-area-inset-bottom))]"
       >
-        <div className="flex items-stretch justify-around px-1.5 py-1 gap-0.5">
+        <div className="flex items-stretch justify-around px-1.5 pt-1 gap-0.5">
           {visibleNav.slice(0, 4).map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -946,6 +964,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       {/* Global Quick Search Modal (Cmd+K / Ctrl+K) */}
       <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+
+      {/* Multi-turn School AI Assistant */}
+      <SchoolChatbot />
     </div>
   );
 };

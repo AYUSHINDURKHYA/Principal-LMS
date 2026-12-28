@@ -256,7 +256,7 @@ export const RadialGauge: React.FC<{
   const resolvedTrack = trackColor || (dark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.08)');
 
   return (
-    <div className="inline-flex items-center gap-3">
+    <div className="flex items-center gap-2.5 sm:gap-3 w-full min-w-0">
       <div className="relative shrink-0" style={{ width: size, height: size }}>
         <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
           <circle
@@ -290,14 +290,14 @@ export const RadialGauge: React.FC<{
         </div>
       </div>
       {(label || sublabel) && (
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           {label && (
-            <div className={`text-xs font-semibold leading-tight ${dark ? 'text-white' : 'text-slate-900'}`}>
+            <div className={`text-xs font-semibold leading-tight truncate ${dark ? 'text-white' : 'text-slate-900'}`}>
               {label}
             </div>
           )}
           {sublabel && (
-            <div className={`text-[11px] leading-tight mt-0.5 ${dark ? 'text-slate-300' : 'text-slate-500'}`}>
+            <div className={`text-[11px] leading-snug mt-0.5 tabular-nums break-words ${dark ? 'text-slate-300' : 'text-slate-500'}`}>
               {sublabel}
             </div>
           )}

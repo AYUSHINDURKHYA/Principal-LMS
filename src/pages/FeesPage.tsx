@@ -762,32 +762,32 @@ export const FeesPage: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Financial KPI Strip (INR) */}
-      <StaggerGrid className="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-        <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0">
+      <StaggerGrid className="grid grid-cols-1 min-[460px]:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <StaggerItem className="min-w-0">
+          <div className="surface-card-interactive rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0 overflow-hidden">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                 <Layers className="w-3.5 h-3.5" />
               </div>
               <span className="truncate">Expected Fees</span>
             </div>
-            <div className="mt-2.5 text-[20px] sm:text-[22px] xl:text-[24px] font-bold font-display tabular-nums tracking-tight text-slate-900 whitespace-nowrap leading-tight">
+            <div className="mt-2.5 text-[18px] min-[480px]:text-[20px] xl:text-[22px] font-bold font-display tabular-nums tracking-tight text-slate-900 leading-tight break-words">
               <AnimatedNumber value={totals.netExpected} formatter={formatINR} />
             </div>
-            <div className="text-[11px] text-slate-500 mt-1 tabular-nums whitespace-nowrap">
+            <div className="text-[11px] text-slate-500 mt-1 tabular-nums break-words">
               Gross {formatINR(totals.grossExpected)}
             </div>
           </div>
         </StaggerItem>
-        <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0">
+        <StaggerItem className="min-w-0">
+          <div className="surface-card-interactive rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0 overflow-hidden">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
                 <Wallet className="w-3.5 h-3.5" />
               </div>
               <span className="truncate">Collected</span>
             </div>
-            <div className="mt-2.5 text-[20px] sm:text-[22px] xl:text-[24px] font-bold font-display tabular-nums tracking-tight text-emerald-700 whitespace-nowrap leading-tight">
+            <div className="mt-2.5 text-[18px] min-[480px]:text-[20px] xl:text-[22px] font-bold font-display tabular-nums tracking-tight text-emerald-700 leading-tight break-words">
               <AnimatedNumber value={totals.collected} formatter={formatINR} />
             </div>
             <div className="mt-2 space-y-1">
@@ -796,15 +796,15 @@ export const FeesPage: React.FC = () => {
             </div>
           </div>
         </StaggerItem>
-        <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0">
+        <StaggerItem className="min-w-0">
+          <div className="surface-card-interactive rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0 overflow-hidden">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-red-50 text-red-700 flex items-center justify-center shrink-0">
                 <IndianRupee className="w-3.5 h-3.5" />
               </div>
               <span className="truncate">Outstanding</span>
             </div>
-            <div className="mt-2.5 text-[20px] sm:text-[22px] xl:text-[24px] font-bold font-display tabular-nums tracking-tight text-red-700 whitespace-nowrap leading-tight">
+            <div className="mt-2.5 text-[18px] min-[480px]:text-[20px] xl:text-[22px] font-bold font-display tabular-nums tracking-tight text-red-700 leading-tight break-words">
               <AnimatedNumber value={totals.outstanding} formatter={formatINR} />
             </div>
             <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
@@ -812,15 +812,15 @@ export const FeesPage: React.FC = () => {
             </div>
           </div>
         </StaggerItem>
-        <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0">
+        <StaggerItem className="min-w-0">
+          <div className="surface-card-interactive rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0 overflow-hidden">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
                 <Percent className="w-3.5 h-3.5" />
               </div>
               <span className="truncate">Concessions</span>
             </div>
-            <div className="mt-2.5 text-[20px] sm:text-[22px] xl:text-[24px] font-bold font-display tabular-nums tracking-tight text-slate-900 whitespace-nowrap leading-tight">
+            <div className="mt-2.5 text-[18px] min-[480px]:text-[20px] xl:text-[22px] font-bold font-display tabular-nums tracking-tight text-slate-900 leading-tight break-words">
               <AnimatedNumber value={totals.concessions} formatter={formatINR} />
             </div>
             <div className="text-[11px] text-slate-500 mt-1">Waivers &amp; grants</div>
@@ -848,21 +848,21 @@ export const FeesPage: React.FC = () => {
                 setActiveTab('ledgers');
                 setAgingFilter((prev) => (prev === b.key ? 'all' : b.key));
               }}
-              className={`text-left rounded-2xl p-3.5 sm:p-4 border transition-all cursor-pointer min-w-0 ${
+              className={`text-left rounded-2xl p-3.5 sm:p-4 border transition-all cursor-pointer min-w-0 overflow-hidden ${
                 active
                   ? `${b.tone} ring-2 ring-teal-600/30 shadow-sm`
                   : 'surface-card hover:border-slate-300'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className={`text-xs font-semibold whitespace-nowrap ${active ? '' : 'text-slate-600'}`}>
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <span className={`text-xs font-semibold truncate ${active ? '' : 'text-slate-600'}`}>
                   {b.label}
                 </span>
                 <span className="text-[11px] font-display tabular-nums font-semibold px-1.5 py-0.5 rounded bg-white/80 text-slate-700 border border-slate-200 shrink-0">
                   {bucket.count}
                 </span>
               </div>
-              <div className={`mt-1.5 text-[15px] sm:text-base font-bold font-display tabular-nums tracking-tight whitespace-nowrap ${active ? '' : 'text-slate-900'}`}>
+              <div className={`mt-1.5 text-[15px] sm:text-base font-bold font-display tabular-nums tracking-tight break-words ${active ? '' : 'text-slate-900'}`}>
                 {formatINR(bucket.amount)}
               </div>
             </button>

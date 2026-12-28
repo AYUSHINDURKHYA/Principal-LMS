@@ -795,12 +795,12 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
-          <StaggerGrid staggerDelay={0.07} className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 shrink-0">
-            <StaggerItem>
-              <div className="glass-dark rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 h-full">
+          <StaggerGrid staggerDelay={0.07} className="grid grid-cols-1 min-[480px]:grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 w-full xl:w-auto xl:shrink-0">
+            <StaggerItem className="min-w-0">
+              <div className="glass-dark rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 h-full overflow-hidden min-w-0">
                 <RadialGauge
                   value={studentAttToday.pct}
-                  size={52}
+                  size={48}
                   strokeWidth={5}
                   color={
                     studentAttToday.pct !== null && studentAttToday.pct < minAttThreshold
@@ -814,12 +814,12 @@ export const DashboardPage: React.FC = () => {
               </div>
             </StaggerItem>
 
-            <StaggerItem>
+            <StaggerItem className="min-w-0">
               {canSeeFinance ? (
-                <div className="glass-dark rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 h-full">
+                <div className="glass-dark rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 h-full overflow-hidden min-w-0">
                   <RadialGauge
                     value={feeSummary.expected > 0 ? feeSummary.ratePct : null}
-                    size={52}
+                    size={48}
                     strokeWidth={5}
                     color="#34D399"
                     dark
@@ -828,10 +828,10 @@ export const DashboardPage: React.FC = () => {
                   />
                 </div>
               ) : (
-                <div className="glass-dark rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 h-full">
+                <div className="glass-dark rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 h-full overflow-hidden min-w-0">
                   <RadialGauge
                     value={staffAttToday.pct}
-                    size={52}
+                    size={48}
                     strokeWidth={5}
                     color="#38BDF8"
                     dark
@@ -842,11 +842,11 @@ export const DashboardPage: React.FC = () => {
               )}
             </StaggerItem>
 
-            <StaggerItem className="col-span-2 sm:col-span-1">
-              <div className="glass-dark rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 h-full">
+            <StaggerItem className="min-w-0 min-[480px]:col-span-2 sm:col-span-1">
+              <div className="glass-dark rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 h-full overflow-hidden min-w-0">
                 <RadialGauge
                   value={academicOverview.avgPct}
-                  size={52}
+                  size={48}
                   strokeWidth={5}
                   color="#FBBF24"
                   dark
@@ -1156,12 +1156,12 @@ export const DashboardPage: React.FC = () => {
                       </div>
                       <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                     </div>
-                    <div className="mt-3 text-lg sm:text-[19px] font-bold text-emerald-700 font-display tabular-nums tracking-tight leading-tight whitespace-nowrap">
+                    <div className="mt-3 text-[17px] min-[480px]:text-lg sm:text-[19px] font-bold text-emerald-700 font-display tabular-nums tracking-tight leading-tight break-words">
                       <AnimatedNumber value={feeSummary.collected} formatter={formatINR} />
                     </div>
                     <div className="mt-1.5 space-y-1">
                       <ProgressMeter percent={feeSummary.ratePct} colorClass="bg-emerald-600" />
-                      <div className="text-[11px] text-slate-500 tabular-nums truncate">
+                      <div className="text-[11px] text-slate-500 tabular-nums break-words leading-snug">
                         {feeSummary.ratePct}% of {formatINR(feeSummary.expected)}
                       </div>
                     </div>
@@ -1200,7 +1200,7 @@ export const DashboardPage: React.FC = () => {
                       <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                     </div>
                     <div
-                      className={`mt-3 text-lg sm:text-[19px] font-bold font-display tabular-nums tracking-tight leading-tight whitespace-nowrap ${
+                      className={`mt-3 text-[17px] min-[480px]:text-lg sm:text-[19px] font-bold font-display tabular-nums tracking-tight leading-tight break-words ${
                         feeSummary.overdueCount > 0 ? 'text-red-700' : 'text-slate-900'
                       }`}
                     >
@@ -1320,7 +1320,7 @@ export const DashboardPage: React.FC = () => {
                 </h2>
               </div>
               {visiblePriorityAlerts.length > 3 && (
-                <span className="text-[11px] text-slate-400 font-medium whitespace-nowrap">
+                <span className="hidden min-[380px]:inline text-[11px] text-slate-400 font-medium whitespace-nowrap">
                   Scroll to view all
                 </span>
               )}

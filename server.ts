@@ -19,6 +19,10 @@ import {
   generateDashboardAiSuggestions,
   sanitizeMetricsSnapshot,
 } from './server/aiSuggestionsCore.ts';
+import {
+  generateSchoolChatReply,
+  sanitizeChatPayload,
+} from './server/aiChatCore.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const { projectId, databaseId } = loadFirebaseConfig();
@@ -109,7 +113,7 @@ function sendError(res: Response, err: unknown) {
 
 async function createServer() {
   const app = express();
-  app.use(express.json({ limit: '64kb' }));
+  app.use(express.json({ limit: '256kb' }));
 
   // 0. Check whether the authenticated user has already submitted their first-signup details
   app.get('/api/signup-profile-status', async (req: Request, res: Response) => {
@@ -409,6 +413,37 @@ async function createServer() {
 
       const snapshot = sanitizeMetricsSnapshot(req.body?.metrics, userRole);
       const result = await generateDashboardAiSuggestions(snapshot);
+      res.json(result);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // 6. Server-side multi-turn Gemini school assistant chat (stateless step replay, zero student PII)
+  app.post('/api/ai-chat', async (req: Request, res: Response) => {
+    try {
+      const verified = await authenticateRequest(req);
+      let userRole = '';
+      const profile = await fetchFirestoreDocWithUserToken(
+        projectId,
+        databaseId,
+        `users/${verified.uid}`,
+        verified.idToken
+      );
+
+      if (profile && profile.status === 'active' && typeof profile.role === 'string') {
+        userRole = profile.role;
+      } else if (!profile && verified.email && verified.email === getBootstrapAdminEmail()) {
+        userRole = 'school_admin';
+      }
+
+      if (!['school_admin', 'principal', 'teacher', 'accounts_staff'].includes(userRole)) {
+        res.status(403).json({ error: 'Only active school members can use the AI assistant.' });
+        return;
+      }
+
+      const payload = sanitizeChatPayload(req.body, userRole);
+      const result = await generateSchoolChatReply(payload);
       res.json(result);
     } catch (err) {
       sendError(res, err);

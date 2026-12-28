@@ -1221,7 +1221,7 @@ export const StudentsPage: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                    <div className="grid grid-cols-4 gap-1.5">
+                    <div className="grid grid-cols-2 min-[420px]:grid-cols-4 gap-1.5">
                       {(['present', 'absent', 'late', 'half_day'] as AttendanceStatus[]).map((st) => (
                         <button
                           key={st}

@@ -6,9 +6,11 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import {
   ArrowLeft,
   ArrowUpRight,
+  BookOpen,
   ChevronDown,
   ChevronUp,
   Crosshair,
+  DoorOpen,
   Eye,
   EyeOff,
   ListFilter,
@@ -40,6 +42,8 @@ import {
   buildEntryGateArch,
   buildFinanceAtrium,
   buildInstancedTreesAndLamps,
+  buildLabAndCafeteria,
+  buildLibraryHall,
   buildMainAcademicBlock,
   buildSchoolBus,
   buildSkyDome,
@@ -48,6 +52,14 @@ import {
   type AnimatedCampusParts,
   type CampusBuildingHandle,
 } from '../three/campusModels';
+import {
+  buildCampusLifeActors,
+  buildClassroomInterior,
+  updateCampusLife,
+  updateClassroomInterior,
+  type CampusLifeRegistry,
+  type ClassroomInteriorHandle,
+} from '../three/campusActors';
 import { createCampusTextures, type CampusTextureLibrary } from '../three/campusTextures';
 
 interface TimePalette {
@@ -75,7 +87,7 @@ const TIME_PALETTES: Record<CampusTimeOfDay, TimePalette> = {
     hemiGround: 0x4d6b4c,
     hemiIntensity: 1.15,
     rimIntensity: 0.55,
-    fogDensity: 0.0068,
+    fogDensity: 0.0056,
     exposure: 1.08,
   },
   noon: {
@@ -88,7 +100,7 @@ const TIME_PALETTES: Record<CampusTimeOfDay, TimePalette> = {
     hemiGround: 0x527350,
     hemiIntensity: 1.25,
     rimIntensity: 0.48,
-    fogDensity: 0.0058,
+    fogDensity: 0.0046,
     exposure: 1.04,
   },
   golden: {
@@ -101,7 +113,7 @@ const TIME_PALETTES: Record<CampusTimeOfDay, TimePalette> = {
     hemiGround: 0x434d44,
     hemiIntensity: 0.92,
     rimIntensity: 0.72,
-    fogDensity: 0.0076,
+    fogDensity: 0.0064,
     exposure: 1.1,
   },
 };
@@ -113,6 +125,11 @@ const LENS_OPTIONS: Array<{ id: CampusLens; label: string }> = [
   { id: 'fees', label: 'Fees' },
   { id: 'complaints', label: 'Complaints' },
 ];
+
+const LESSON_TOPICS = ['Mathematics', 'Science', 'English', 'Social Studies'] as const;
+
+const CLASSROOM_CAM_POS: [number, number, number] = [0.2, 3.05, 8.6];
+const CLASSROOM_CAM_TARGET: [number, number, number] = [0, 1.85, -1.8];
 
 const _color = new THREE.Color();
 const _targetColor = new THREE.Color();
@@ -186,11 +203,22 @@ export const Campus3DPage: React.FC = () => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const texRef = useRef<CampusTextureLibrary | null>(null);
+  const campusRootRef = useRef<THREE.Group | null>(null);
+  const classroomRootRef = useRef<THREE.Group | null>(null);
   const classGroupRef = useRef<THREE.Group | null>(null);
+  const classroomHandleRef = useRef<ClassroomInteriorHandle | null>(null);
+  const campusLifeRef = useRef<CampusLifeRegistry | null>(null);
   const staticHandlesRef = useRef<CampusBuildingHandle[]>([]);
   const classHandlesRef = useRef<CampusBuildingHandle[]>([]);
   const handleMapRef = useRef<Map<string, CampusBuildingHandle>>(new Map());
   const proxyMeshesRef = useRef<THREE.Mesh[]>([]);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+
+  const [viewMode, setViewMode] = useState<'campus' | 'classroom'>('campus');
+  const [activeClassId, setActiveClassId] = useState<string>('');
+  const [activeSectionId, setActiveSectionId] = useState<string>('');
+  const [activeLessonTopic, setActiveLessonTopic] = useState<string>('Mathematics');
 
   const [lens, setLens] = useState<CampusLens>('overview');
   const [timeOfDay, setTimeOfDay] = useState<CampusTimeOfDay>('morning');
@@ -208,16 +236,42 @@ export const Campus3DPage: React.FC = () => {
     [data, studentFlags, activeSchool]
   );
 
-  // Key that changes only when the live class list structurally changes
+  // Structural key covering ALL live classes & section counts (no cap!)
   const classesKey = useMemo(
     () =>
-      data.classes
-        .slice(0, 8)
-        .map((c) => `${c.id}:${c.name}`)
+      snapshot.classNodes
+        .map((c) => `${c.classId}:${c.title}:${c.sections?.length ?? 1}:${c.wingTier ?? 'primary'}`)
         .join('|'),
-    [data.classes]
+    [snapshot.classNodes]
   );
 
+  // Ensure activeClassId / activeSectionId stay valid against live data
+  const activeClassNode = useMemo(() => {
+    if (activeClassId) {
+      const found = snapshot.classNodes.find((n) => n.classId === activeClassId);
+      if (found) return found;
+    }
+    return snapshot.classNodes[0] || null;
+  }, [snapshot.classNodes, activeClassId]);
+
+  const activeSectionMeta = useMemo(() => {
+    const secs = activeClassNode?.sections || [];
+    if (activeSectionId) {
+      const found = secs.find((s) => s.id === activeSectionId);
+      if (found) return found;
+    }
+    return (
+      secs[0] || {
+        id: 'default',
+        name: 'A',
+        studentCount: activeClassNode?.studentCount ?? 12,
+        teacherName: 'Class Teacher',
+        attendancePct: null,
+      }
+    );
+  }, [activeClassNode, activeSectionId]);
+
+  const viewModeRef = useRef(viewMode);
   const lensRef = useRef(lens);
   const timeRef = useRef(timeOfDay);
   const selectedIdRef = useRef(selectedId);
@@ -225,6 +279,10 @@ export const Campus3DPage: React.FC = () => {
   const zenHiddenRef = useRef(zenHidden);
   const snapshotRef = useRef(snapshot);
   const schoolNameRef = useRef(activeSchool?.name || 'School Campus');
+  const lastCampusCamRef = useRef<{ pos: [number, number, number]; target: [number, number, number] }>({
+    pos: CAMERA_PRESETS[0].position,
+    target: CAMERA_PRESETS[0].target,
+  });
   const presetGoalRef = useRef<{
     active: boolean;
     pos: [number, number, number];
@@ -235,6 +293,9 @@ export const Campus3DPage: React.FC = () => {
     target: CAMERA_PRESETS[0].target,
   });
 
+  useEffect(() => {
+    viewModeRef.current = viewMode;
+  }, [viewMode]);
   useEffect(() => {
     lensRef.current = lens;
   }, [lens]);
@@ -273,32 +334,100 @@ export const Campus3DPage: React.FC = () => {
     };
   }, []);
 
+  const enterClassroom = useCallback((classId?: string, sectionId?: string) => {
+    const classNodes = snapshotRef.current.classNodes;
+    if (classNodes.length === 0) return;
+    const chosen = classNodes.find((c) => c.classId === classId) || classNodes[0];
+    if (!chosen || !chosen.classId) return;
+    const sec = chosen.sections?.find((s) => s.id === sectionId) || chosen.sections?.[0];
+
+    // Save current campus orbit position before stepping inside
+    if (cameraRef.current && controlsRef.current && viewModeRef.current === 'campus') {
+      lastCampusCamRef.current = {
+        pos: [
+          cameraRef.current.position.x,
+          cameraRef.current.position.y,
+          cameraRef.current.position.z,
+        ],
+        target: [
+          controlsRef.current.target.x,
+          controlsRef.current.target.y,
+          controlsRef.current.target.z,
+        ],
+      };
+    }
+
+    setActiveClassId(chosen.classId);
+    setActiveSectionId(sec?.id || 'default');
+    setSelectedId(chosen.id);
+    setDrawerOpen(false);
+    setViewMode('classroom');
+
+    if (controlsRef.current && cameraRef.current) {
+      controlsRef.current.minDistance = 4.2;
+      controlsRef.current.maxDistance = 16.5;
+      controlsRef.current.maxPolarAngle = Math.PI / 2 - 0.04;
+      cameraRef.current.position.set(...CLASSROOM_CAM_POS);
+      controlsRef.current.target.set(...CLASSROOM_CAM_TARGET);
+      controlsRef.current.update();
+      presetGoalRef.current.active = false;
+    }
+  }, []);
+
+  const exitClassroom = useCallback(() => {
+    setViewMode('campus');
+    if (controlsRef.current && cameraRef.current) {
+      controlsRef.current.minDistance = 10;
+      controlsRef.current.maxDistance = 88;
+      controlsRef.current.maxPolarAngle = Math.PI / 2 - 0.07;
+      cameraRef.current.position.set(...lastCampusCamRef.current.pos);
+      controlsRef.current.target.set(...lastCampusCamRef.current.target);
+      controlsRef.current.update();
+      presetGoalRef.current.active = false;
+    }
+  }, []);
+
   const handleSelectPreset = useCallback((presetId: CampusCameraPresetId) => {
     const found = CAMERA_PRESETS.find((p) => p.id === presetId);
     if (!found) return;
+    if (viewModeRef.current === 'classroom') {
+      exitClassroom();
+    }
     setActivePreset(presetId);
     presetGoalRef.current = {
       active: true,
       pos: found.position,
       target: found.target,
     };
-  }, []);
+  }, [exitClassroom]);
 
-  // Keyboard shortcuts: H = Zen mode, R = Reset aerial view, Esc = Exit Zen
+  // Keyboard shortcuts: H = Zen mode, R = Reset view, L = Labels, Esc = Exit Classroom / Zen
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       const k = e.key.toLowerCase();
       if (k === 'h') setZenHidden((prev) => !prev);
-      else if (k === 'r') handleSelectPreset('aerial');
-      else if (k === 'l') setShowLabels((prev) => !prev);
-      else if (e.key === 'Escape') setZenHidden(false);
+      else if (k === 'r') {
+        if (viewModeRef.current === 'classroom') {
+          presetGoalRef.current = {
+            active: true,
+            pos: CLASSROOM_CAM_POS,
+            target: CLASSROOM_CAM_TARGET,
+          };
+        } else {
+          handleSelectPreset('aerial');
+        }
+      } else if (k === 'l') setShowLabels((prev) => !prev);
+      else if (e.key === 'Escape') {
+        if (zenHiddenRef.current) setZenHidden(false);
+        else if (viewModeRef.current === 'classroom') exitClassroom();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleSelectPreset]);
+  }, [handleSelectPreset, exitClassroom]);
 
-  // Mount Three.js WebGL scene EXACTLY ONCE (never flashes or recreates context on data updates)
+  // Mount Three.js WebGL scene EXACTLY ONCE
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -338,7 +467,7 @@ export const Campus3DPage: React.FC = () => {
     sky.uniforms.uSunDir.value.set(...initPal.sunPos).normalize();
     scene.add(sky.mesh);
 
-    // Studio Environment Reflections (identical on all devices)
+    // Studio Environment Reflections
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envRT = pmrem.fromScene(roomEnv, 0.04);
@@ -347,17 +476,19 @@ export const Campus3DPage: React.FC = () => {
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 240);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.4, 280);
     camera.position.set(...CAMERA_PRESETS[0].position);
+    cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(...CAMERA_PRESETS[0].target);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 12;
-    controls.maxDistance = 72;
+    controls.minDistance = 10;
+    controls.maxDistance = 88;
     controls.maxPolarAngle = Math.PI / 2 - 0.07;
     controls.update();
+    controlsRef.current = controls;
 
     const onControlStart = () => {
       presetGoalRef.current.active = false;
@@ -371,8 +502,8 @@ export const Campus3DPage: React.FC = () => {
       sun.castShadow = true;
       sun.shadow.mapSize.set(2048, 2048);
       sun.shadow.camera.near = 6;
-      sun.shadow.camera.far = 120;
-      const d = 38;
+      sun.shadow.camera.far = 140;
+      const d = 48;
       sun.shadow.camera.left = -d;
       sun.shadow.camera.right = d;
       sun.shadow.camera.top = d;
@@ -389,9 +520,21 @@ export const Campus3DPage: React.FC = () => {
     rim.position.set(-22, 16, -28);
     scene.add(rim);
 
-    // Procedural Textures & Animated Scene Registry
+    // Procedural Textures
     const tex = createCampusTextures(renderer.capabilities.getMaxAnisotropy());
     texRef.current = tex;
+
+    // Two clean scene roots sharing ONE WebGL context (zero flicker when entering a classroom!)
+    const campusRoot = new THREE.Group();
+    campusRoot.name = 'campus_root';
+    scene.add(campusRoot);
+    campusRootRef.current = campusRoot;
+
+    const classroomRoot = new THREE.Group();
+    classroomRoot.name = 'classroom_root';
+    classroomRoot.visible = false;
+    scene.add(classroomRoot);
+    classroomRootRef.current = classroomRoot;
 
     const animated: AnimatedCampusParts = {
       flagMesh: null,
@@ -401,18 +544,24 @@ export const Campus3DPage: React.FC = () => {
       clouds: [],
     };
 
-    scene.add(buildClouds(animated));
-    scene.add(buildCampusGrounds(tex));
-    scene.add(buildCentralFountain(tex, animated));
-    scene.add(buildEntryGateArch(tex, schoolNameRef.current));
-    // Parked bus in drop-off lane + gently cruising bus in outer lane
-    scene.add(buildSchoolBus(tex, -11.5, 21.8, 0));
-    const cruising = buildSchoolBus(tex, 20, 24.9, Math.PI);
-    scene.add(cruising);
+    campusRoot.add(buildClouds(animated));
+    const { group: groundsGroup, playgroundHandle } = buildCampusGrounds(tex);
+    campusRoot.add(groundsGroup);
+    campusRoot.add(buildCentralFountain(tex, animated));
+    campusRoot.add(buildEntryGateArch(tex, schoolNameRef.current));
+    // Parked school bus at drop-off lane + cruising bus on outer lane
+    campusRoot.add(buildSchoolBus(tex, -11.5, 21.8, 0));
+    const cruising = buildSchoolBus(tex, 24, 24.9, Math.PI);
+    campusRoot.add(cruising);
     animated.cruisingBus = cruising;
-    buildInstancedTreesAndLamps(scene);
+    buildInstancedTreesAndLamps(campusRoot);
 
-    // Core Hero Buildings
+    // Living Animated Students, Hero Boy Walking Through Gate, Football/Basketball Players & Swings!
+    const life = buildCampusLifeActors();
+    campusRoot.add(life.group);
+    campusLifeRef.current = life;
+
+    // Core Campus Buildings
     const mainNode = snapshotRef.current.nodes.find((n) => n.id === 'main_block');
     const staticHandles: CampusBuildingHandle[] = [
       buildMainAcademicBlock(
@@ -422,48 +571,56 @@ export const Campus3DPage: React.FC = () => {
         animated
       ),
       buildStaffVilla(tex),
+      buildLibraryHall(tex),
+      buildLabAndCafeteria(tex),
       buildFinanceAtrium(tex),
       buildComplaintsLodge(tex),
+      playgroundHandle,
     ];
-    staticHandles.forEach((h) => scene.add(h.group));
+    staticHandles.forEach((h) => {
+      if (h.id !== 'playground') {
+        campusRoot.add(h.group);
+      }
+    });
     staticHandlesRef.current = staticHandles;
 
-    // Dedicated dynamic container for Class Wing Pavilions
+    // Dynamic container for ALL Class Wing Pavilions (Nursery → Class 12+)
     const classGroup = new THREE.Group();
     classGroup.name = 'class_wings';
-    scene.add(classGroup);
+    campusRoot.add(classGroup);
     classGroupRef.current = classGroup;
 
-    // Initial sync of lookup maps
-    const rebuildLookups = () => {
-      const map = new Map<string, CampusBuildingHandle>();
-      const proxies: THREE.Mesh[] = [];
-      [...staticHandlesRef.current, ...classHandlesRef.current].forEach((h) => {
-        map.set(h.id, h);
-        proxies.push(h.proxyMesh);
-      });
-      handleMapRef.current = map;
-      proxyMeshesRef.current = proxies;
-    };
-    rebuildLookups();
+    // Initial lookup sync
+    const map = new Map<string, CampusBuildingHandle>();
+    const proxies: THREE.Mesh[] = [];
+    staticHandles.forEach((h) => {
+      map.set(h.id, h);
+      proxies.push(h.proxyMesh);
+    });
+    handleMapRef.current = map;
+    proxyMeshesRef.current = proxies;
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
 
-    // Layer-1 Raycasting (throttled hover + click-to-focus)
+    // Layer-1 Raycasting (hover + single click select + double click enter classroom)
     const raycaster = new THREE.Raycaster();
     raycaster.layers.set(1);
     let lastHoverCheck = 0;
     let pointerDownPos = { x: 0, y: 0 };
 
-    const updatePointerNdc = (ev: PointerEvent) => {
+    const updatePointerNdc = (ev: PointerEvent | MouseEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
       _ndc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       _ndc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
     };
 
     const onPointerMove = (ev: PointerEvent) => {
+      if (viewModeRef.current !== 'campus') {
+        renderer.domElement.style.cursor = 'grab';
+        return;
+      }
       const now = performance.now();
       if (now - lastHoverCheck < 55) return;
       lastHoverCheck = now;
@@ -486,6 +643,7 @@ export const Campus3DPage: React.FC = () => {
     };
 
     const onPointerUp = (ev: PointerEvent) => {
+      if (viewModeRef.current !== 'campus') return;
       const dist = Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y);
       if (dist > 6) return;
       updatePointerNdc(ev);
@@ -495,7 +653,6 @@ export const Campus3DPage: React.FC = () => {
         const hitId = hits[0].object.userData.campusId as string | undefined;
         if (hitId) {
           if (selectedIdRef.current === hitId) {
-            // Second click focuses camera smoothly on the building
             focusBuilding(hitId);
           } else {
             setSelectedId(hitId);
@@ -504,9 +661,24 @@ export const Campus3DPage: React.FC = () => {
       }
     };
 
+    const onDoubleClick = (ev: MouseEvent) => {
+      if (viewModeRef.current !== 'campus') return;
+      updatePointerNdc(ev);
+      raycaster.setFromCamera(_ndc, camera);
+      const hits = raycaster.intersectObjects(proxyMeshesRef.current, false);
+      if (hits.length > 0) {
+        const hitId = hits[0].object.userData.campusId as string | undefined;
+        const node = hitId ? snapshotRef.current.nodes.find((n) => n.id === hitId) : undefined;
+        if (node?.kind === 'class' && node.classId) {
+          enterClassroom(node.classId);
+        }
+      }
+    };
+
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('dblclick', onDoubleClick);
 
     const ro = new ResizeObserver((entries) => {
       const entry = entries[0];
@@ -519,7 +691,7 @@ export const Campus3DPage: React.FC = () => {
     });
     ro.observe(container);
 
-    // Frame pacing loop (rAF on GPUs, WebGL2 fenceSync + 80ms pause on software WebGL)
+    // Frame pacing loop (rAF on GPUs, fenceSync + pause on software WebGL)
     let disposed = false;
     let rafId = 0;
     let pauseTimer = 0;
@@ -561,34 +733,56 @@ export const Campus3DPage: React.FC = () => {
       lastTime = now;
       elapsed += dt;
 
+      const inClassroom = viewModeRef.current === 'classroom';
+      campusRoot.visible = !inClassroom;
+      classroomRoot.visible = inClassroom;
+
       // 1. Time-of-day sky dome, fog, and lighting smooth damping
       const pal = TIME_PALETTES[timeRef.current];
       const dampA = 1 - Math.exp(-3.4 * dt);
-      _targetColor.setHex(pal.topSky);
-      sky.uniforms.uTopColor.value.lerp(_targetColor, dampA);
-      _targetColor.setHex(pal.horizonSky);
-      sky.uniforms.uHorizonColor.value.lerp(_targetColor, dampA);
-      if (scene.fog instanceof THREE.FogExp2) {
-        scene.fog.color.copy(sky.uniforms.uHorizonColor.value);
-        scene.fog.density = THREE.MathUtils.damp(scene.fog.density, pal.fogDensity, 3.2, dt);
+      if (inClassroom) {
+        _targetColor.setHex(0xeef6f4);
+        sky.uniforms.uTopColor.value.lerp(_targetColor, dampA);
+        _targetColor.setHex(0xdce8e5);
+        sky.uniforms.uHorizonColor.value.lerp(_targetColor, dampA);
+        if (scene.fog instanceof THREE.FogExp2) {
+          scene.fog.color.copy(sky.uniforms.uHorizonColor.value);
+          scene.fog.density = THREE.MathUtils.damp(scene.fog.density, 0.012, 3.2, dt);
+        }
+        sun.position.x = THREE.MathUtils.damp(sun.position.x, -12, 3.0, dt);
+        sun.position.y = THREE.MathUtils.damp(sun.position.y, 14, 3.0, dt);
+        sun.position.z = THREE.MathUtils.damp(sun.position.z, 10, 3.0, dt);
+        sun.intensity = THREE.MathUtils.damp(sun.intensity, 1.9, 3.2, dt);
+        hemi.intensity = THREE.MathUtils.damp(hemi.intensity, 1.35, 3.2, dt);
+        rim.intensity = THREE.MathUtils.damp(rim.intensity, 0.4, 3.2, dt);
+        renderer.toneMappingExposure = THREE.MathUtils.damp(renderer.toneMappingExposure, 1.12, 3.2, dt);
+      } else {
+        _targetColor.setHex(pal.topSky);
+        sky.uniforms.uTopColor.value.lerp(_targetColor, dampA);
+        _targetColor.setHex(pal.horizonSky);
+        sky.uniforms.uHorizonColor.value.lerp(_targetColor, dampA);
+        if (scene.fog instanceof THREE.FogExp2) {
+          scene.fog.color.copy(sky.uniforms.uHorizonColor.value);
+          scene.fog.density = THREE.MathUtils.damp(scene.fog.density, pal.fogDensity, 3.2, dt);
+        }
+        sun.position.x = THREE.MathUtils.damp(sun.position.x, pal.sunPos[0], 3.0, dt);
+        sun.position.y = THREE.MathUtils.damp(sun.position.y, pal.sunPos[1], 3.0, dt);
+        sun.position.z = THREE.MathUtils.damp(sun.position.z, pal.sunPos[2], 3.0, dt);
+        _sunDir.copy(sun.position).normalize();
+        sky.uniforms.uSunDir.value.copy(_sunDir);
+        _targetColor.setHex(pal.sunColor);
+        sun.color.lerp(_targetColor, dampA);
+        sky.uniforms.uSunColor.value.copy(sun.color);
+        sun.intensity = THREE.MathUtils.damp(sun.intensity, pal.sunIntensity, 3.2, dt);
+        hemi.intensity = THREE.MathUtils.damp(hemi.intensity, pal.hemiIntensity, 3.2, dt);
+        rim.intensity = THREE.MathUtils.damp(rim.intensity, pal.rimIntensity, 3.2, dt);
+        renderer.toneMappingExposure = THREE.MathUtils.damp(
+          renderer.toneMappingExposure,
+          pal.exposure,
+          3.2,
+          dt
+        );
       }
-      sun.position.x = THREE.MathUtils.damp(sun.position.x, pal.sunPos[0], 3.0, dt);
-      sun.position.y = THREE.MathUtils.damp(sun.position.y, pal.sunPos[1], 3.0, dt);
-      sun.position.z = THREE.MathUtils.damp(sun.position.z, pal.sunPos[2], 3.0, dt);
-      _sunDir.copy(sun.position).normalize();
-      sky.uniforms.uSunDir.value.copy(_sunDir);
-      _targetColor.setHex(pal.sunColor);
-      sun.color.lerp(_targetColor, dampA);
-      sky.uniforms.uSunColor.value.copy(sun.color);
-      sun.intensity = THREE.MathUtils.damp(sun.intensity, pal.sunIntensity, 3.2, dt);
-      hemi.intensity = THREE.MathUtils.damp(hemi.intensity, pal.hemiIntensity, 3.2, dt);
-      rim.intensity = THREE.MathUtils.damp(rim.intensity, pal.rimIntensity, 3.2, dt);
-      renderer.toneMappingExposure = THREE.MathUtils.damp(
-        renderer.toneMappingExposure,
-        pal.exposure,
-        3.2,
-        dt
-      );
 
       // 2. Smooth camera preset / focus glide
       if (presetGoalRef.current.active) {
@@ -605,68 +799,79 @@ export const Campus3DPage: React.FC = () => {
       }
       controls.update();
 
-      // 3. Synchronize telemetry halo & architectural fascia strip colors
-      const curLens = lensRef.current;
-      const selId = selectedIdRef.current;
-      const colorAlpha = 1 - Math.exp(-5.0 * dt);
-      snapshotRef.current.nodes.forEach((node) => {
-        const h = handleMapRef.current.get(node.id);
-        if (!h) return;
-        const score = node.scores[curLens];
-        _color.setHex(scoreToHex(score, curLens));
-        h.accentMats.forEach((m) => {
-          m.color.lerp(_color, colorAlpha);
-          m.emissive.lerp(_color, colorAlpha);
+      if (inClassroom) {
+        if (classroomHandleRef.current) {
+          updateClassroomInterior(classroomHandleRef.current, dt, elapsed);
+        }
+      } else {
+        // 3. Synchronize telemetry halos & architectural fascia colors
+        const curLens = lensRef.current;
+        const selId = selectedIdRef.current;
+        const colorAlpha = 1 - Math.exp(-5.0 * dt);
+        snapshotRef.current.nodes.forEach((node) => {
+          const h = handleMapRef.current.get(node.id);
+          if (!h) return;
+          const score = node.scores[curLens];
+          _color.setHex(scoreToHex(score, curLens));
+          h.accentMats.forEach((m) => {
+            m.color.lerp(_color, colorAlpha);
+            m.emissive.lerp(_color, colorAlpha);
+          });
+          h.beaconRing.rotation.z += dt * (node.id === selId ? 1.55 : 0.48);
+          const bob = Math.sin(elapsed * 1.9 + h.worldCenter.x * 0.3) * 0.14;
+          h.beaconRing.position.y = bob + (node.id === selId ? 0.24 : 0);
+
+          const ringMat = h.selectionRing.material as THREE.MeshBasicMaterial;
+          ringMat.opacity = THREE.MathUtils.damp(ringMat.opacity, node.id === selId ? 0.8 : 0.0, 7.5, dt);
         });
-        h.beaconRing.rotation.z += dt * (node.id === selId ? 1.55 : 0.48);
-        const bob = Math.sin(elapsed * 1.9 + h.worldCenter.x * 0.3) * 0.14;
-        h.beaconRing.position.y = bob + (node.id === selId ? 0.24 : 0);
 
-        const ringMat = h.selectionRing.material as THREE.MeshBasicMaterial;
-        ringMat.opacity = THREE.MathUtils.damp(ringMat.opacity, node.id === selId ? 0.8 : 0.0, 7.5, dt);
-      });
-
-      // 4. Subtle waving pennant flag
-      if (animated.flagMesh && animated.flagBasePositions) {
-        const attr = animated.flagMesh.geometry.attributes.position as THREE.BufferAttribute;
-        const base = animated.flagBasePositions;
-        for (let i = 0; i < attr.count; i += 1) {
-          const bx = base[i * 3];
-          const by = base[i * 3 + 1];
-          const amp = (bx / 1.85) * 0.14;
-          attr.setZ(i, Math.sin(bx * 3.1 - elapsed * 4.2 + by * 0.8) * amp);
+        // 4. Waving pennant flag
+        if (animated.flagMesh && animated.flagBasePositions) {
+          const attr = animated.flagMesh.geometry.attributes.position as THREE.BufferAttribute;
+          const base = animated.flagBasePositions;
+          for (let i = 0; i < attr.count; i += 1) {
+            const bx = base[i * 3];
+            const by = base[i * 3 + 1];
+            const amp = (bx / 1.85) * 0.14;
+            attr.setZ(i, Math.sin(bx * 3.1 - elapsed * 4.2 + by * 0.8) * amp);
+          }
+          attr.needsUpdate = true;
         }
-        attr.needsUpdate = true;
-      }
 
-      // 5. Fountain concentric water ripple rings
-      animated.fountainRings.forEach((ring) => {
-        const phase = (elapsed * 0.45 + (ring.userData.phase as number)) % 1;
-        const sc = 0.95 + phase * 1.75;
-        ring.scale.set(sc, sc, 1);
-        (ring.material as THREE.MeshBasicMaterial).opacity = (1 - phase) * 0.46;
-      });
+        // 5. Fountain concentric water ripple rings
+        animated.fountainRings.forEach((ring) => {
+          const phase = (elapsed * 0.45 + (ring.userData.phase as number)) % 1;
+          const sc = 0.95 + phase * 1.75;
+          ring.scale.set(sc, sc, 1);
+          (ring.material as THREE.MeshBasicMaterial).opacity = (1 - phase) * 0.46;
+        });
 
-      // 6. Gentle cruising school bus along outer avenue
-      if (animated.cruisingBus) {
-        animated.cruisingBus.position.x -= dt * 3.2;
-        if (animated.cruisingBus.position.x < -44) {
-          animated.cruisingBus.position.x = 44;
+        // 6. Cruising school bus along outer avenue
+        if (animated.cruisingBus) {
+          animated.cruisingBus.position.x -= dt * 3.2;
+          if (animated.cruisingBus.position.x < -58) {
+            animated.cruisingBus.position.x = 58;
+          }
+        }
+
+        // 7. Drifting horizon clouds
+        animated.clouds.forEach((c) => {
+          c.position.x += dt * (c.userData.speed as number);
+          if (c.position.x > 84) c.position.x = -84;
+        });
+
+        // 8. Living animated students, hero boy entering gate, playground games & swings
+        if (campusLifeRef.current) {
+          updateCampusLife(campusLifeRef.current, dt, elapsed);
         }
       }
-
-      // 7. Drifting horizon clouds
-      animated.clouds.forEach((c) => {
-        c.position.x += dt * (c.userData.speed as number);
-        if (c.position.x > 72) c.position.x = -72;
-      });
 
       renderer.render(scene, camera);
 
-      // 8. Project crisp floating HTML label pins directly via DOM transforms (zero React re-renders)
+      // 9. Project crisp floating HTML label pins directly via DOM transforms (exterior only)
       const cw = container.clientWidth || window.innerWidth;
       const ch = container.clientHeight || window.innerHeight;
-      const visibleLabels = showLabelsRef.current && !zenHiddenRef.current;
+      const visibleLabels = !inClassroom && showLabelsRef.current && !zenHiddenRef.current;
       labelRefs.current.forEach((el, id) => {
         const h = handleMapRef.current.get(id);
         if (!h || !visibleLabels) {
@@ -682,7 +887,7 @@ export const Campus3DPage: React.FC = () => {
         }
         const sx = (_proj.x * 0.5 + 0.5) * cw;
         const sy = (-_proj.y * 0.5 + 0.5) * ch;
-        const inView = sx > 40 && sx < cw - 40 && sy > 60 && sy < ch - 110;
+        const inView = sx > 36 && sx < cw - 36 && sy > 58 && sy < ch - 110;
         el.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`;
         el.style.opacity = inView ? '1' : '0';
         el.style.pointerEvents = inView ? 'auto' : 'none';
@@ -706,11 +911,19 @@ export const Campus3DPage: React.FC = () => {
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('dblclick', onDoubleClick);
       controls.dispose();
+      if (classroomHandleRef.current) {
+        classroomHandleRef.current.dispose();
+        classroomHandleRef.current = null;
+      }
       disposeHierarchy(scene);
       tex.dispose();
       texRef.current = null;
       classGroupRef.current = null;
+      campusRootRef.current = null;
+      classroomRootRef.current = null;
+      campusLifeRef.current = null;
       envRT.dispose();
       pmrem.dispose();
       renderer.dispose();
@@ -718,27 +931,28 @@ export const Campus3DPage: React.FC = () => {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [focusBuilding]);
+  }, [focusBuilding, enterClassroom]);
 
-  // Synchronize Class Wing Pavilions IN PLACE whenever classes arrive/change (zero WebGL flicker)
+  // Synchronize ALL Class Wing Pavilions IN PLACE whenever classes or sections are added/changed!
   useEffect(() => {
     const classGroup = classGroupRef.current;
     const tex = texRef.current;
     if (!classGroup || !tex) return;
 
-    // Dispose previous class pavilions
     while (classGroup.children.length > 0) {
       const child = classGroup.children[0];
       classGroup.remove(child);
       disposeHierarchy(child);
     }
 
-    const classNodes = snapshotRef.current.nodes.filter((n) => n.kind === 'class');
+    const classNodes = snapshotRef.current.classNodes;
     const nextClassHandles: CampusBuildingHandle[] = [];
     classNodes.forEach((clsNode, idx) => {
       const pos = getClassPavilionPosition(idx, classNodes.length);
-      const faceRight = pos[0] < 0;
-      const h = buildClassPavilion(tex, clsNode.id, clsNode.title, clsNode.subtitle, pos, faceRight);
+      const h = buildClassPavilion(tex, clsNode.id, clsNode.title, clsNode.subtitle, pos, {
+        sectionsCount: clsNode.sections?.length ?? 1,
+        wingTier: clsNode.wingTier ?? 'primary',
+      });
       classGroup.add(h.group);
       nextClassHandles.push(h);
     });
@@ -753,6 +967,30 @@ export const Campus3DPage: React.FC = () => {
     handleMapRef.current = map;
     proxyMeshesRef.current = proxies;
   }, [classesKey]);
+
+  // Build / refresh the furnished 3D Classroom Interior whenever entering or switching class/section/topic
+  useEffect(() => {
+    const root = classroomRootRef.current;
+    const tex = texRef.current;
+    if (!root || !tex || viewMode !== 'classroom' || !activeClassNode) return;
+
+    if (classroomHandleRef.current) {
+      root.remove(classroomHandleRef.current.group);
+      classroomHandleRef.current.dispose();
+      classroomHandleRef.current = null;
+    }
+
+    const room = buildClassroomInterior(tex, {
+      className: activeClassNode.title,
+      sectionName: activeSectionMeta.name,
+      teacherName: activeSectionMeta.teacherName,
+      studentCount: activeSectionMeta.studentCount,
+      attPct: activeSectionMeta.attendancePct,
+      lessonTopic: activeLessonTopic,
+    });
+    root.add(room.group);
+    classroomHandleRef.current = room;
+  }, [viewMode, activeClassNode, activeSectionMeta, activeLessonTopic]);
 
   const selectedNode =
     snapshot.nodes.find((n) => n.id === selectedId) || snapshot.nodes[0];
@@ -819,7 +1057,7 @@ export const Campus3DPage: React.FC = () => {
     if (selectedNode.kind === 'class' && selectedNode.classId) {
       return data.students
         .filter((s) => s.classId === selectedNode.classId)
-        .slice(0, 8)
+        .slice(0, 12)
         .map((s) => {
           const flagged = studentFlags.some((f) => f.student.id === s.id);
           return {
@@ -832,8 +1070,54 @@ export const Campus3DPage: React.FC = () => {
           };
         });
     }
+    if (selectedNode.kind === 'library' || selectedNode.kind === 'lab_canteen') {
+      return snapshot.classNodes.slice(0, 6).map((c) => ({
+        id: c.id,
+        title: c.title,
+        meta: c.subtitle,
+        badge: c.primaryStatValue,
+        tone: 'emerald',
+        route: `/students?classId=${c.classId}`,
+      }));
+    }
+    if (selectedNode.kind === 'playground') {
+      return [
+        {
+          id: 'pg_fb',
+          title: 'Mini Football Pitch',
+          meta: '4 Students playing · Active match',
+          badge: 'Live',
+          tone: 'emerald',
+          route: '/students?tab=attendance',
+        },
+        {
+          id: 'pg_bb',
+          title: 'Basketball Court',
+          meta: '2 Students practicing drills',
+          badge: 'Live',
+          tone: 'emerald',
+          route: '/students?tab=attendance',
+        },
+        {
+          id: 'pg_sw',
+          title: 'Junior Swing Area',
+          meta: 'Adjacent primary play lawn',
+          badge: 'Open',
+          tone: 'emerald',
+          route: '/students?tab=attendance',
+        },
+      ];
+    }
     return [];
-  }, [selectedNode, studentFlags, data.leaveRequests, data.feePayments, data.complaints, data.students]);
+  }, [
+    selectedNode,
+    studentFlags,
+    data.leaveRequests,
+    data.feePayments,
+    data.complaints,
+    data.students,
+    snapshot.classNodes,
+  ]);
 
   if (webglError) {
     return (
@@ -857,11 +1141,12 @@ export const Campus3DPage: React.FC = () => {
       {/* Full-bleed WebGL Mount */}
       <div ref={mountRef} className="fixed inset-0" />
 
-      {/* Crisp 3D-Projected Building Labels (zero backdrop-filter, updated via direct DOM transform) */}
+      {/* Crisp 3D-Projected Building Labels (exterior campus only, zero backdrop-filter) */}
       <div className="fixed inset-0 pointer-events-none z-10 overflow-hidden">
         {snapshot.nodes.map((node) => {
           const isSelected = node.id === selectedNode.id;
           const swatch = statusDotHex(node.scores[lens], lens);
+          const isClass = node.kind === 'class';
           return (
             <button
               key={node.id}
@@ -871,20 +1156,23 @@ export const Campus3DPage: React.FC = () => {
                 else labelRefs.current.delete(node.id);
               }}
               onClick={() => focusBuilding(node.id)}
+              onDoubleClick={() => {
+                if (isClass && node.classId) enterClassroom(node.classId);
+              }}
               style={{ opacity: 0 }}
               className={`absolute top-0 left-0 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-bold tracking-tight whitespace-nowrap border shadow-lg transition-colors cursor-pointer ${
                 isSelected
                   ? 'bg-white text-[#09101E] border-teal-400'
-                  : 'bg-[#09101E]/88 text-white border-slate-600/80 hover:border-teal-400'
+                  : 'bg-[#09101E]/90 text-white border-slate-600/80 hover:border-teal-400'
               }`}
             >
               <span
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: swatch }}
               />
-              <span>{node.title.length > 16 ? `${node.title.slice(0, 15)}…` : node.title}</span>
+              <span>{node.title.length > 15 ? `${node.title.slice(0, 14)}…` : node.title}</span>
               {lens !== 'overview' && (
-                <span className={isSelected ? 'text-teal-700' : 'text-teal-300'}>
+                <span className={`tabular-nums ${isSelected ? 'text-teal-700' : 'text-teal-300'}`}>
                   {Math.round(node.scores[lens] * 100)}%
                 </span>
               )}
@@ -893,55 +1181,105 @@ export const Campus3DPage: React.FC = () => {
         })}
       </div>
 
-      {/* Top Navigation & Live KPI Badge (solid/alpha surface, NO backdrop-filter) */}
+      {/* Top Navigation & Live KPI Badge (NO backdrop-filter over WebGL) */}
       {!zenHidden && (
         <div className="fixed top-4 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
           <div className="pointer-events-auto flex items-center gap-2.5 bg-[#09101E]/92 border border-slate-700/80 text-white rounded-2xl px-3.5 py-2 shadow-xl">
-            <button
-              type="button"
-              onClick={() => navigate('/dashboard')}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-300 hover:text-teal-200 transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Dashboard
-            </button>
+            {viewMode === 'classroom' ? (
+              <button
+                type="button"
+                onClick={exitClassroom}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-300 hover:text-teal-200 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Back to Campus
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-300 hover:text-teal-200 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Dashboard
+              </button>
+            )}
             <span className="h-4 w-px bg-slate-700" />
             <div>
-              <p className="text-xs font-bold leading-tight">
-                {activeSchool?.name || 'School Campus'} · 3D Twin
-              </p>
-              <p className="text-[11px] text-slate-300 leading-tight">
-                {snapshot.summary.studentsCount} Students ·{' '}
-                {snapshot.summary.attendancePct !== null
-                  ? `${snapshot.summary.attendancePct}% Present`
-                  : 'No Att. Yet'}{' '}
-                · {snapshot.summary.feeCollectionPct}% Fees
-              </p>
+              {viewMode === 'classroom' && activeClassNode ? (
+                <>
+                  <p className="font-display text-xs font-bold leading-tight">
+                    {activeClassNode.title} · Section {activeSectionMeta.name}
+                  </p>
+                  <p className="text-[11px] text-slate-300 leading-tight tabular-nums">
+                    {activeSectionMeta.teacherName} · {activeSectionMeta.studentCount} Students ·{' '}
+                    {activeSectionMeta.attendancePct !== null
+                      ? `${activeSectionMeta.attendancePct}% Present`
+                      : 'Att. Live'}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-display text-xs font-bold leading-tight">
+                    {activeSchool?.name || 'School Campus'} · 3D Twin
+                  </p>
+                  <p className="text-[11px] text-slate-300 leading-tight tabular-nums">
+                    {snapshot.summary.classesCount} Classes · {snapshot.summary.sectionsCount} Sections ·{' '}
+                    {snapshot.summary.studentsCount} Students
+                  </p>
+                </>
+              )}
             </div>
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1.5">
-            {hoveredTitle && (
+            {viewMode === 'campus' && hoveredTitle && (
               <div className="hidden md:block bg-[#09101E]/92 border border-teal-500/45 text-teal-200 text-xs font-semibold rounded-xl px-3 py-1.5 shadow-lg">
                 {hoveredTitle}
               </div>
             )}
+            {viewMode === 'campus' && snapshot.classNodes.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  enterClassroom(
+                    selectedNode.kind === 'class' ? selectedNode.classId : undefined
+                  )
+                }
+                className="inline-flex items-center gap-1.5 bg-teal-600 hover:bg-teal-500 border border-teal-400/50 text-white text-xs font-semibold rounded-xl px-3 py-1.5 shadow-lg cursor-pointer"
+              >
+                <DoorOpen className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Enter Classroom</span>
+              </button>
+            )}
+            {viewMode === 'campus' && (
+              <button
+                type="button"
+                onClick={() => setShowLabels((v) => !v)}
+                title="Toggle labels (L)"
+                className={`inline-flex items-center gap-1.5 border text-xs font-semibold rounded-xl px-3 py-1.5 shadow-lg cursor-pointer ${
+                  showLabels
+                    ? 'bg-teal-600/90 border-teal-400/50 text-white'
+                    : 'bg-[#09101E]/92 border-slate-700/80 text-slate-200 hover:bg-[#111c33]'
+                }`}
+              >
+                <Tag className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Labels</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setShowLabels((v) => !v)}
-              title="Toggle labels (L)"
-              className={`inline-flex items-center gap-1.5 border text-xs font-semibold rounded-xl px-3 py-1.5 shadow-lg cursor-pointer ${
-                showLabels
-                  ? 'bg-teal-600/90 border-teal-400/50 text-white'
-                  : 'bg-[#09101E]/92 border-slate-700/80 text-slate-200 hover:bg-[#111c33]'
-              }`}
-            >
-              <Tag className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Labels</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectPreset('aerial')}
+              onClick={() => {
+                if (viewMode === 'classroom') {
+                  presetGoalRef.current = {
+                    active: true,
+                    pos: CLASSROOM_CAM_POS,
+                    target: CLASSROOM_CAM_TARGET,
+                  };
+                } else {
+                  handleSelectPreset('aerial');
+                }
+              }}
               title="Reset camera (R)"
               className="inline-flex items-center gap-1.5 bg-[#09101E]/92 hover:bg-[#111c33] border border-slate-700/80 text-slate-200 text-xs font-semibold rounded-xl px-2.5 py-1.5 shadow-lg cursor-pointer"
             >
@@ -972,9 +1310,9 @@ export const Campus3DPage: React.FC = () => {
         </button>
       )}
 
-      {/* Collapsible Bottom Control Dock (NO backdrop-filter over WebGL) */}
-      {!zenHidden && (
-        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(96vw,1080px)]">
+      {/* ── Exterior Campus Bottom Control Dock ── */}
+      {!zenHidden && viewMode === 'campus' && (
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(96vw,1120px)]">
           <div className="bg-[#09101E]/92 border border-slate-700/80 rounded-2xl shadow-2xl text-white overflow-hidden">
             {/* Selected Building Strip */}
             <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-slate-800/80">
@@ -991,7 +1329,7 @@ export const Campus3DPage: React.FC = () => {
                     : 'Action'}
                 </span>
                 <div className="min-w-0">
-                  <span className="text-xs sm:text-sm font-bold text-white truncate">
+                  <span className="font-display text-xs sm:text-sm font-bold text-white truncate">
                     {selectedNode.title}
                   </span>
                   <span className="hidden md:inline text-xs text-slate-400 ml-2">
@@ -1001,20 +1339,20 @@ export const Campus3DPage: React.FC = () => {
                 <div className="flex items-center gap-3 text-xs pl-1">
                   <span>
                     <span className="text-slate-400">{selectedNode.primaryStatLabel}: </span>
-                    <strong className="text-teal-200 tabular-nums">
+                    <strong className="font-display text-teal-200 tabular-nums">
                       {selectedNode.primaryStatValue}
                     </strong>
                   </span>
                   <span>
                     <span className="text-slate-400">{selectedNode.secondaryStatLabel}: </span>
-                    <strong className="text-white tabular-nums">
+                    <strong className="font-display text-white tabular-nums">
                       {selectedNode.secondaryStatValue}
                     </strong>
                   </span>
                   {selectedNode.tertiaryStatLabel && (
                     <span className="hidden sm:inline">
                       <span className="text-slate-400">{selectedNode.tertiaryStatLabel}: </span>
-                      <strong className="text-white tabular-nums">
+                      <strong className="font-display text-white tabular-nums">
                         {selectedNode.tertiaryStatValue}
                       </strong>
                     </span>
@@ -1023,6 +1361,16 @@ export const Campus3DPage: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                {selectedNode.kind === 'class' && selectedNode.classId && (
+                  <button
+                    type="button"
+                    onClick={() => enterClassroom(selectedNode.classId)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold bg-teal-600 hover:bg-teal-500 text-white rounded-lg transition-colors cursor-pointer"
+                  >
+                    <DoorOpen className="w-3.5 h-3.5" />
+                    Enter Class
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setDrawerOpen((v) => !v)}
@@ -1047,13 +1395,13 @@ export const Campus3DPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => navigate(selectedNode.route)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold bg-teal-600 hover:bg-teal-500 text-white rounded-lg transition-colors cursor-pointer"
+                    className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-teal-200 border border-slate-700 rounded-lg transition-colors cursor-pointer"
                   >
                     {selectedNode.routeLabel}
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </button>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700 rounded-lg">
+                  <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700 rounded-lg">
                     <Lock className="w-3 h-3" />
                     Restricted
                   </span>
@@ -1095,22 +1443,6 @@ export const Campus3DPage: React.FC = () => {
                       {opt.label}
                     </button>
                   ))}
-                  {lens !== 'overview' && (
-                    <div className="hidden lg:flex items-center gap-2 ml-2 pl-2 border-l border-slate-700 text-[10px] text-slate-300">
-                      <span className="inline-flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                        ≥78%
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-amber-500" />
-                        55–77%
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-rose-500" />
-                        &lt;55%
-                      </span>
-                    </div>
-                  )}
                 </div>
 
                 {/* Camera Presets */}
@@ -1167,15 +1499,87 @@ export const Campus3DPage: React.FC = () => {
         </div>
       )}
 
-      {/* Sleek Live Building Detail Drawer (NO backdrop-filter over WebGL) */}
-      {!zenHidden && drawerOpen && selectedNode && (
+      {/* ── Inside Classroom Bottom Control Dock ── */}
+      {!zenHidden && viewMode === 'classroom' && activeClassNode && (
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(96vw,1080px)]">
+          <div className="bg-[#09101E]/94 border border-slate-700/80 rounded-2xl shadow-2xl text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            {/* Class & Section Pickers */}
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                <select
+                  aria-label="Select class"
+                  value={activeClassNode.classId || ''}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    const nextNode = snapshot.classNodes.find((c) => c.classId === nextId);
+                    setActiveClassId(nextId);
+                    setActiveSectionId(nextNode?.sections?.[0]?.id || 'default');
+                  }}
+                  className="bg-slate-800 border border-slate-600 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 outline-none focus:border-teal-400 cursor-pointer"
+                >
+                  {snapshot.classNodes.map((c) => (
+                    <option key={c.id} value={c.classId}>
+                      {c.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1 overflow-x-auto">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-0.5">
+                  Sec
+                </span>
+                {(activeClassNode.sections || []).map((sec) => (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    onClick={() => setActiveSectionId(sec.id)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                      activeSectionMeta.id === sec.id
+                        ? 'bg-teal-600 text-white'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {sec.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Live Lesson Topic Switcher */}
+            <div className="flex items-center gap-1 overflow-x-auto">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
+                Lesson
+              </span>
+              {LESSON_TOPICS.map((topic) => (
+                <button
+                  key={topic}
+                  type="button"
+                  onClick={() => setActiveLessonTopic(topic)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    activeLessonTopic === topic
+                      ? 'bg-white text-[#09101E]'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  {topic === 'Social Studies' ? 'Social' : topic}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sleek Live Building Detail Drawer */}
+      {!zenHidden && viewMode === 'campus' && drawerOpen && selectedNode && (
         <aside className="fixed top-20 right-4 bottom-28 z-20 w-[min(92vw,320px)] bg-[#09101E]/95 border border-slate-700/80 rounded-2xl shadow-2xl text-white flex flex-col overflow-hidden">
           <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-800">
             <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-wider text-teal-300">
                 Live Records
               </p>
-              <h2 className="text-sm font-bold truncate">{selectedNode.title}</h2>
+              <h2 className="font-display text-sm font-bold truncate">{selectedNode.title}</h2>
             </div>
             <button
               type="button"
@@ -1186,10 +1590,22 @@ export const Campus3DPage: React.FC = () => {
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
+          {selectedNode.kind === 'class' && selectedNode.classId && (
+            <div className="p-3 border-b border-slate-800 bg-slate-900/60">
+              <button
+                type="button"
+                onClick={() => enterClassroom(selectedNode.classId)}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold bg-teal-600 hover:bg-teal-500 text-white rounded-xl transition-colors cursor-pointer"
+              >
+                <DoorOpen className="w-4 h-4" />
+                Enter {selectedNode.title} Classroom
+              </button>
+            </div>
+          )}
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
             {drawerRecords.length === 0 ? (
               <div className="p-4 text-center text-xs text-slate-400">
-                No urgent items for this building right now.
+                No urgent items for this zone right now.
               </div>
             ) : (
               drawerRecords.map((rec) => {
@@ -1212,7 +1628,7 @@ export const Campus3DPage: React.FC = () => {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-xs font-semibold text-white truncate">{rec.title}</span>
-                      <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded border ${badgeClass}`}>
+                      <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded border tabular-nums ${badgeClass}`}>
                         {rec.badge}
                       </span>
                     </div>
