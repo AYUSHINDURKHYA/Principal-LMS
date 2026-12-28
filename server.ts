@@ -15,6 +15,10 @@ import {
   verifyFirebaseIdToken,
   type VerifiedFirebaseToken,
 } from './server/makeWebhookCore.ts';
+import {
+  generateDashboardAiSuggestions,
+  sanitizeMetricsSnapshot,
+} from './server/aiSuggestionsCore.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const { projectId, databaseId } = loadFirebaseConfig();
@@ -262,7 +266,7 @@ async function createServer() {
         return;
       }
 
-      const scopeSchoolId = admin.schoolId || requestedSchoolId || 'unassigned';
+      const scopeSchoolId = admin.schoolId || requestedSchoolId || '';
       const records = listWebhookRecordsForSchool(scopeSchoolId);
       res.json({ records });
     } catch (err) {
@@ -293,7 +297,7 @@ async function createServer() {
         );
         if (userDoc) {
           const userSchoolId = typeof userDoc.schoolId === 'string' ? userDoc.schoolId : 'unassigned';
-          if (admin.schoolId && userSchoolId !== 'unassigned' && userSchoolId !== admin.schoolId) {
+          if (!admin.schoolId || userSchoolId !== admin.schoolId) {
             res.status(403).json({
               error: 'You do not have permission to retry signup automations for another school.',
             });
@@ -326,11 +330,7 @@ async function createServer() {
       }
 
       if (!payload && existingRecord) {
-        if (
-          admin.schoolId &&
-          existingRecord.schoolId !== 'unassigned' &&
-          existingRecord.schoolId !== admin.schoolId
-        ) {
+        if (!admin.schoolId || existingRecord.schoolId !== admin.schoolId) {
           res.status(403).json({
             error: 'You do not have permission to retry signup automations for another school.',
           });
@@ -379,6 +379,37 @@ async function createServer() {
         makeWebhookSkipped: summary.makeWebhookSkipped,
         makeWebhookError: summary.makeWebhookError,
       });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // 5. Server-side Gemini AI operational suggestions (aggregated metrics only, zero student PII)
+  app.post('/api/ai-suggestions', async (req: Request, res: Response) => {
+    try {
+      const verified = await authenticateRequest(req);
+      let userRole = '';
+      const profile = await fetchFirestoreDocWithUserToken(
+        projectId,
+        databaseId,
+        `users/${verified.uid}`,
+        verified.idToken
+      );
+
+      if (profile && profile.status === 'active' && typeof profile.role === 'string') {
+        userRole = profile.role;
+      } else if (!profile && verified.email && verified.email === getBootstrapAdminEmail()) {
+        userRole = 'school_admin';
+      }
+
+      if (!['school_admin', 'principal', 'teacher', 'accounts_staff'].includes(userRole)) {
+        res.status(403).json({ error: 'Only active school members can request AI suggestions.' });
+        return;
+      }
+
+      const snapshot = sanitizeMetricsSnapshot(req.body?.metrics, userRole);
+      const result = await generateDashboardAiSuggestions(snapshot);
+      res.json(result);
     } catch (err) {
       sendError(res, err);
     }

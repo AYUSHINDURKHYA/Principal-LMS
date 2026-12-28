@@ -666,9 +666,10 @@ function writeStore(store: Record<string, StoredWebhookRecord>): void {
 }
 
 export function listWebhookRecordsForSchool(schoolId: string): StoredWebhookRecord[] {
+  if (!schoolId || schoolId === 'unassigned') return [];
   const store = readStore();
   return Object.values(store)
-    .filter((rec) => rec.schoolId === schoolId || rec.schoolId === 'unassigned')
+    .filter((rec) => rec.schoolId === schoolId)
     .sort((a, b) => Date.parse(b.lastExecutionAt || b.createdAt) - Date.parse(a.lastExecutionAt || a.createdAt));
 }
 

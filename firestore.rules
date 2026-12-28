@@ -444,22 +444,31 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 1. SCHOOLS
+    // 1. SCHOOLS (STRICT SINGLE-TENANT ISOLATION)
     // =========================================================================
     match /schools/{schoolId} {
-      allow get: if isValidId(schoolId) && (hasSchoolAccess(schoolId) || isBootstrapAdmin());
-      allow list: if isActiveUser() && (
-        existing().id == userProfile().schoolId ||
-        (existing().isDemo == true && existing().ownerUid == request.auth.uid && userProfile().role in ['school_admin', 'principal'])
-      );
+      allow get: if isValidId(schoolId) && (hasSchoolAccess(schoolId) || (isBootstrapAdmin() && !userDocExists()));
+      allow list: if isActiveUser() && existing().id == userProfile().schoolId;
       allow create: if isVerified() && isValidId(schoolId) && isValidSchool(incoming())
         && incoming().id == schoolId
         && incoming().ownerUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          (isBootstrapAdmin() && incoming().isDemo == false) ||
-          (isDemoSchoolForUser(schoolId) && incoming().isDemo == true && (isPrincipalOrAdminFor(schoolId) || isBootstrapAdmin()))
+          (
+            incoming().isDemo == false
+            && !schoolId.matches('^demo_.*')
+            && !isActiveUser()
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.schoolId == schoolId
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'school_admin'
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+          ) || (
+            incoming().isDemo == true
+            && isDemoSchoolForUser(schoolId)
+            && isPrincipalOrAdminFor(schoolId)
+          )
         );
       allow update: if isVerified() && isValidId(schoolId) && isValidSchool(incoming())
         && incoming().id == existing().id
@@ -476,7 +485,7 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 2. USERS (PII-ISOLATED, ZERO SELF-PRIVILEGE ESCALATION)
+    // 2. USERS (PII-ISOLATED, ZERO CROSS-SCHOOL ACCESS)
     // =========================================================================
     match /users/{userId} {
       allow get: if isVerified() && isValidId(userId) && (
@@ -492,11 +501,15 @@ service cloud.firestore {
         && (
           (
             request.auth.uid == userId
-            && isBootstrapAdmin()
             && incoming().email == request.auth.token.email
             && incoming().role == 'school_admin'
             && incoming().status == 'active'
-            && exists(/databases/$(database)/documents/schools/$(incoming().schoolId))
+            && incoming().assignedClassIds.size() == 0
+            && !incoming().schoolId.matches('^demo_.*')
+            && !exists(/databases/$(database)/documents/schools/$(incoming().schoolId))
+            && existsAfter(/databases/$(database)/documents/schools/$(incoming().schoolId))
+            && getAfter(/databases/$(database)/documents/schools/$(incoming().schoolId)).data.ownerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/schools/$(incoming().schoolId)).data.isDemo == false
           ) ||
           (
             request.auth.uid == userId
@@ -530,6 +543,21 @@ service cloud.firestore {
             request.auth.uid == userId
             && incoming().schoolId == existing().schoolId
             && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          ) ||
+          (
+            request.auth.uid == userId
+            && existing().status == 'pending_approval'
+            && existing().role == 'pending'
+            && existing().schoolId == 'unassigned'
+            && incoming().role == 'school_admin'
+            && incoming().status == 'active'
+            && incoming().assignedClassIds.size() == 0
+            && !incoming().schoolId.matches('^demo_.*')
+            && !exists(/databases/$(database)/documents/schools/$(incoming().schoolId))
+            && existsAfter(/databases/$(database)/documents/schools/$(incoming().schoolId))
+            && getAfter(/databases/$(database)/documents/schools/$(incoming().schoolId)).data.ownerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/schools/$(incoming().schoolId)).data.isDemo == false
+            && incoming().diff(existing()).affectedKeys().hasOnly(['schoolId', 'schoolName', 'role', 'status', 'assignedClassIds', 'displayName', 'photoURL', 'updatedAt'])
           ) ||
           (
             request.auth.uid == userId

@@ -11,6 +11,10 @@ import {
   verifyFirebaseIdToken,
   type VerifiedFirebaseToken,
 } from '../../server/makeWebhookCore.js';
+import {
+  generateDashboardAiSuggestions,
+  sanitizeMetricsSnapshot,
+} from '../../server/aiSuggestionsCore.js';
 
 const JSON_HEADERS: Record<string, string> = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -306,7 +310,7 @@ export async function handleAutomationRecords(request: Request): Promise<Respons
       return jsonResponse({ error: 'Cannot view automation records for another school.' }, 403);
     }
 
-    const scopeSchoolId = admin.schoolId || requestedSchoolId || 'unassigned';
+    const scopeSchoolId = admin.schoolId || requestedSchoolId || '';
     const records = listWebhookRecordsForSchool(scopeSchoolId);
     return jsonResponse({ records });
   } catch (err) {
@@ -336,7 +340,7 @@ export async function handleAutomationRetry(request: Request): Promise<Response>
       );
       if (userDoc) {
         const userSchoolId = typeof userDoc.schoolId === 'string' ? userDoc.schoolId : 'unassigned';
-        if (admin.schoolId && userSchoolId !== 'unassigned' && userSchoolId !== admin.schoolId) {
+        if (!admin.schoolId || userSchoolId !== admin.schoolId) {
           return jsonResponse(
             { error: 'You do not have permission to retry signup automations for another school.' },
             403
@@ -374,11 +378,7 @@ export async function handleAutomationRetry(request: Request): Promise<Response>
     }
 
     if (!payload && existingRecord) {
-      if (
-        admin.schoolId &&
-        existingRecord.schoolId !== 'unassigned' &&
-        existingRecord.schoolId !== admin.schoolId
-      ) {
+      if (!admin.schoolId || existingRecord.schoolId !== admin.schoolId) {
         return jsonResponse(
           { error: 'You do not have permission to retry signup automations for another school.' },
           403
@@ -429,6 +429,39 @@ export async function handleAutomationRetry(request: Request): Promise<Response>
       },
       summary.overallStatus === 'failed' ? 502 : 200
     );
+  } catch (err) {
+    return errorResponse(err);
+  }
+}
+
+export async function handleAiSuggestions(request: Request): Promise<Response> {
+  try {
+    const { verified, projectId, databaseId } = await authenticateRequest(request);
+    let userRole = '';
+    const profile = await fetchFirestoreDocWithUserToken(
+      projectId,
+      databaseId,
+      `users/${verified.uid}`,
+      verified.idToken
+    );
+
+    if (profile && profile.status === 'active' && typeof profile.role === 'string') {
+      userRole = profile.role;
+    } else if (!profile && verified.email && verified.email === getBootstrapAdminEmail()) {
+      userRole = 'school_admin';
+    }
+
+    if (!['school_admin', 'principal', 'teacher', 'accounts_staff'].includes(userRole)) {
+      return jsonResponse(
+        { error: 'Only active school members can request AI suggestions.' },
+        403
+      );
+    }
+
+    const body = await readJsonBody(request);
+    const snapshot = sanitizeMetricsSnapshot(body.metrics, userRole);
+    const result = await generateDashboardAiSuggestions(snapshot);
+    return jsonResponse(result);
   } catch (err) {
     return errorResponse(err);
   }

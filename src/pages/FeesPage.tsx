@@ -756,93 +756,80 @@ export const FeesPage: React.FC = () => {
   };
 
   if (loading && data.feePayments.length === 0) {
-    return <ModuleSkeleton cards={5} rows={6} />;
+    return <ModuleSkeleton cards={4} rows={6} />;
   }
 
   return (
     <div className="space-y-5">
       {/* Financial KPI Strip (INR) */}
-      <StaggerGrid className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+      <StaggerGrid className="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-4.5 h-full">
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-600">
+          <div className="surface-card-interactive rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                 <Layers className="w-3.5 h-3.5" />
               </div>
-              Expected Fees
+              <span className="truncate">Expected Fees</span>
             </div>
-            <div className="mt-2 sm:mt-2.5 text-lg sm:text-xl font-bold font-mono text-slate-900 truncate">
+            <div className="mt-2.5 text-[20px] sm:text-[22px] xl:text-[24px] font-bold font-display tabular-nums tracking-tight text-slate-900 whitespace-nowrap leading-tight">
               <AnimatedNumber value={totals.netExpected} formatter={formatINR} />
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5 sm:mt-1 tabular-nums truncate">
+            <div className="text-[11px] text-slate-500 mt-1 tabular-nums whitespace-nowrap">
               Gross {formatINR(totals.grossExpected)}
             </div>
           </div>
         </StaggerItem>
         <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-4.5 h-full">
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-600">
+          <div className="surface-card-interactive rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
                 <Wallet className="w-3.5 h-3.5" />
               </div>
-              Collected
+              <span className="truncate">Collected</span>
             </div>
-            <div className="mt-2 sm:mt-2.5 text-lg sm:text-xl font-bold font-mono text-emerald-700 truncate">
+            <div className="mt-2.5 text-[20px] sm:text-[22px] xl:text-[24px] font-bold font-display tabular-nums tracking-tight text-emerald-700 whitespace-nowrap leading-tight">
               <AnimatedNumber value={totals.collected} formatter={formatINR} />
             </div>
-            <div className="mt-1.5 sm:mt-2 space-y-1">
+            <div className="mt-2 space-y-1">
               <ProgressMeter percent={totals.pct} colorClass="bg-emerald-600" />
-              <div className="text-[11px] text-slate-500 tabular-nums">{totals.pct}% rate</div>
+              <div className="text-[11px] text-slate-500 tabular-nums">{totals.pct}% collection rate</div>
             </div>
           </div>
         </StaggerItem>
         <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-4.5 h-full">
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-600">
+          <div className="surface-card-interactive rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-red-50 text-red-700 flex items-center justify-center shrink-0">
                 <IndianRupee className="w-3.5 h-3.5" />
               </div>
-              Outstanding
+              <span className="truncate">Outstanding</span>
             </div>
-            <div className="mt-2 sm:mt-2.5 text-lg sm:text-xl font-bold font-mono text-red-700 truncate">
+            <div className="mt-2.5 text-[20px] sm:text-[22px] xl:text-[24px] font-bold font-display tabular-nums tracking-tight text-red-700 whitespace-nowrap leading-tight">
               <AnimatedNumber value={totals.outstanding} formatter={formatINR} />
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5 sm:mt-1 tabular-nums">
-              {totals.overdueCount} overdue
+            <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+              {totals.overdueCount} overdue account{totals.overdueCount === 1 ? '' : 's'}
             </div>
           </div>
         </StaggerItem>
         <StaggerItem>
-          <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-4.5 h-full">
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-600">
+          <div className="surface-card-interactive rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between min-w-0">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
               <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
                 <Percent className="w-3.5 h-3.5" />
               </div>
-              Concessions
+              <span className="truncate">Concessions</span>
             </div>
-            <div className="mt-2 sm:mt-2.5 text-lg sm:text-xl font-bold font-mono text-slate-900 truncate">
+            <div className="mt-2.5 text-[20px] sm:text-[22px] xl:text-[24px] font-bold font-display tabular-nums tracking-tight text-slate-900 whitespace-nowrap leading-tight">
               <AnimatedNumber value={totals.concessions} formatter={formatINR} />
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5 sm:mt-1">Waivers &amp; grants</div>
-          </div>
-        </StaggerItem>
-        <StaggerItem className="col-span-2 lg:col-span-1">
-          <div className="surface-card rounded-2xl p-3.5 sm:p-4.5 h-full flex flex-col justify-between bg-slate-50/60">
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-600">
-              <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-3.5 h-3.5" />
-              </div>
-              Access
-            </div>
-            <div className="text-xs font-medium text-slate-700 mt-1.5 sm:mt-2">
-              {canWriteFinance ? 'Accounts entry enabled.' : 'Read-only overview.'}
-            </div>
+            <div className="text-[11px] text-slate-500 mt-1">Waivers &amp; grants</div>
           </div>
         </StaggerItem>
       </StaggerGrid>
 
       {/* Interactive Fee Aging Buckets */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 min-[440px]:grid-cols-2 xl:grid-cols-4 gap-3">
         {(
           [
             { key: 'current', label: 'Current / Due Soon', tone: 'text-sky-700 border-sky-200 bg-sky-50/70' },
@@ -861,21 +848,21 @@ export const FeesPage: React.FC = () => {
                 setActiveTab('ledgers');
                 setAgingFilter((prev) => (prev === b.key ? 'all' : b.key));
               }}
-              className={`text-left rounded-2xl p-3.5 border transition-all cursor-pointer ${
+              className={`text-left rounded-2xl p-3.5 sm:p-4 border transition-all cursor-pointer min-w-0 ${
                 active
                   ? `${b.tone} ring-2 ring-teal-600/30 shadow-sm`
                   : 'surface-card hover:border-slate-300'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className={`text-[11px] font-semibold ${active ? '' : 'text-slate-600'}`}>
+                <span className={`text-xs font-semibold whitespace-nowrap ${active ? '' : 'text-slate-600'}`}>
                   {b.label}
                 </span>
-                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-white/80 text-slate-700 border border-slate-200">
+                <span className="text-[11px] font-display tabular-nums font-semibold px-1.5 py-0.5 rounded bg-white/80 text-slate-700 border border-slate-200 shrink-0">
                   {bucket.count}
                 </span>
               </div>
-              <div className={`mt-1.5 text-sm font-bold font-mono tabular-nums ${active ? '' : 'text-slate-900'}`}>
+              <div className={`mt-1.5 text-[15px] sm:text-base font-bold font-display tabular-nums tracking-tight whitespace-nowrap ${active ? '' : 'text-slate-900'}`}>
                 {formatINR(bucket.amount)}
               </div>
             </button>
@@ -896,11 +883,15 @@ export const FeesPage: React.FC = () => {
           ]}
         />
 
-        <div className="flex items-center gap-2 pr-1">
+        <div className="flex flex-wrap items-center gap-2.5 pr-1">
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 whitespace-nowrap">
+            <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
+            {canWriteFinance ? 'Accounts entry enabled' : 'Read-only overview'}
+          </span>
           <button
             type="button"
             onClick={handleDownloadClassFeePDF}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FileText className="w-3.5 h-3.5" /> Fee Report PDF
           </button>
@@ -1040,17 +1031,17 @@ export const FeesPage: React.FC = () => {
             </div>
           ) : (
             <>
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+            <div className="hidden lg:block overflow-x-auto clean-scroll">
+              <table className="w-full min-w-[860px] text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
-                    <th className="py-3 px-4">Student &amp; Class</th>
-                    <th className="py-3 px-4 text-right">Net Payable</th>
-                    <th className="py-3 px-4 text-right">Collected</th>
-                    <th className="py-3 px-4 text-right">Balance</th>
-                    <th className="py-3 px-4">Due Date &amp; Status</th>
-                    <th className="py-3 px-4">Follow-Up</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                    <th className="py-3 px-4 whitespace-nowrap">Student &amp; Class</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Net Payable</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Collected</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Balance</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Due Date &amp; Status</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Follow-Up</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-xs">
@@ -1065,10 +1056,10 @@ export const FeesPage: React.FC = () => {
                           <div className="text-slate-500">
                             {classMap.get(f.classId) || 'Class'}
                             {f.sectionId ? `-${sectionMap.get(f.sectionId) || ''}` : ''} ·{' '}
-                            <span className="font-mono">{f.admissionNo || '—'}</span>
+                            <span className="font-display tabular-nums">{f.admissionNo || '—'}</span>
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-right font-mono tabular-nums">
+                        <td className="py-3 px-4 text-right font-display tabular-nums">
                           <div className="text-slate-900">{formatINR(net)}</div>
                           {f.concessionAmount > 0 && (
                             <div className="text-[11px] text-teal-700">
@@ -1076,18 +1067,18 @@ export const FeesPage: React.FC = () => {
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono tabular-nums text-emerald-700 font-medium">
+                        <td className="py-3 px-4 text-right font-display tabular-nums text-emerald-700 font-medium">
                           {formatINR(f.paidAmount)}
                         </td>
                         <td
-                          className={`py-3 px-4 text-right font-mono tabular-nums font-semibold ${
+                          className={`py-3 px-4 text-right font-display tabular-nums font-semibold ${
                             balance > 0 ? 'text-red-700' : 'text-slate-500'
                           }`}
                         >
                           {formatINR(balance)}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="font-mono tabular-nums text-slate-700">
+                          <div className="font-display tabular-nums text-slate-700">
                             {formatDisplayDate(f.dueDate)}
                           </div>
                           <div
@@ -1217,7 +1208,7 @@ export const FeesPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
-            <div className="md:hidden divide-y divide-slate-200 text-xs">
+            <div className="lg:hidden divide-y divide-slate-200 text-xs">
               {filteredLedgers.map((f) => {
                 const net = Math.max(0, f.expectedAmount - f.concessionAmount);
                 const balance = getFeeBalance(f);
@@ -1230,7 +1221,7 @@ export const FeesPage: React.FC = () => {
                         <div className="text-[11px] text-slate-500">
                           {classMap.get(f.classId) || 'Class'}
                           {f.sectionId ? `-${sectionMap.get(f.sectionId) || ''}` : ''} ·{' '}
-                          <span className="font-mono">{f.admissionNo || '—'}</span>
+                          <span className="font-display tabular-nums">{f.admissionNo || '—'}</span>
                         </div>
                       </div>
                       <span
@@ -1245,7 +1236,7 @@ export const FeesPage: React.FC = () => {
                         {effectiveStatus}
                       </span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 text-[11px] font-mono tabular-nums">
+                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 text-[11px] font-display tabular-nums">
                       <div>
                         <div className="text-slate-500 font-sans">Payable</div>
                         <div className="font-semibold text-slate-900">{formatINR(net)}</div>
@@ -1262,7 +1253,7 @@ export const FeesPage: React.FC = () => {
                       </div>
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-slate-500">
-                      <span>Due <span className="font-mono text-slate-700">{formatDisplayDate(f.dueDate)}</span></span>
+                      <span>Due <span className="font-display tabular-nums text-slate-700">{formatDisplayDate(f.dueDate)}</span></span>
                       <span className="capitalize">{f.followUpStatus === 'none' ? '' : f.followUpStatus.replace('_', ' ')}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
@@ -1365,8 +1356,8 @@ export const FeesPage: React.FC = () => {
           </section>
 
           <section className="surface-card rounded-2xl overflow-hidden">
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+            <div className="hidden lg:block overflow-x-auto clean-scroll">
+              <table className="w-full min-w-[760px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
                     <th className="py-3 px-4">Class</th>
@@ -1382,18 +1373,18 @@ export const FeesPage: React.FC = () => {
                   {classSummaryRows.map((row) => (
                     <tr key={row.classId} className="hover:bg-slate-50">
                       <td className="py-3 px-4 font-semibold text-slate-900">{row.className}</td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums">{row.studentsCount}</td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums">{formatINR(row.expected)}</td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600">
+                      <td className="py-3 px-4 text-right font-display tabular-nums">{row.studentsCount}</td>
+                      <td className="py-3 px-4 text-right font-display tabular-nums">{formatINR(row.expected)}</td>
+                      <td className="py-3 px-4 text-right font-display tabular-nums text-slate-600">
                         {formatINR(row.concessions)}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums text-emerald-700 font-medium">
+                      <td className="py-3 px-4 text-right font-display tabular-nums text-emerald-700 font-medium">
                         {formatINR(row.collected)}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums text-red-700 font-medium">
+                      <td className="py-3 px-4 text-right font-display tabular-nums text-red-700 font-medium">
                         {formatINR(row.outstanding)}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
+                      <td className="py-3 px-4 text-right font-display tabular-nums font-semibold text-slate-900">
                         {row.pct}%
                       </td>
                     </tr>
@@ -1402,36 +1393,36 @@ export const FeesPage: React.FC = () => {
                 <tfoot className="bg-slate-50 border-t-2 border-slate-300 text-xs font-semibold">
                   <tr>
                     <td className="py-3 px-4 text-slate-900">Grand Total (All Classes)</td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-900">
+                    <td className="py-3 px-4 text-right font-display tabular-nums text-slate-900">
                       {classSummaryGrandTotal.studentsCount}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-900">
+                    <td className="py-3 px-4 text-right font-display tabular-nums text-slate-900">
                       {formatINR(classSummaryGrandTotal.expected)}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-700">
+                    <td className="py-3 px-4 text-right font-display tabular-nums text-slate-700">
                       {formatINR(classSummaryGrandTotal.concessions)}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-emerald-800">
+                    <td className="py-3 px-4 text-right font-display tabular-nums text-emerald-800">
                       {formatINR(classSummaryGrandTotal.collected)}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-red-800">
+                    <td className="py-3 px-4 text-right font-display tabular-nums text-red-800">
                       {formatINR(classSummaryGrandTotal.outstanding)}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-900">
+                    <td className="py-3 px-4 text-right font-display tabular-nums text-slate-900">
                       {classSummaryGrandTotal.pct}%
                     </td>
                   </tr>
                 </tfoot>
               </table>
             </div>
-            <div className="md:hidden divide-y divide-slate-200 text-xs">
+            <div className="lg:hidden divide-y divide-slate-200 text-xs">
               {classSummaryRows.map((row) => (
                 <div key={row.classId} className="p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-sm text-slate-900">{row.className}</span>
-                    <span className="font-mono font-bold text-slate-900 tabular-nums">{row.pct}%</span>
+                    <span className="font-display font-bold text-slate-900 tabular-nums">{row.pct}%</span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                  <div className="grid grid-cols-3 gap-2 text-[11px] font-display tabular-nums">
                     <div>
                       <div className="text-slate-500 font-sans">Expected</div>
                       <div>{formatINR(row.expected)}</div>
@@ -1498,8 +1489,8 @@ export const FeesPage: React.FC = () => {
             <div className="p-10 text-center text-sm text-slate-500">No fee structures configured yet.</div>
           ) : (
             <>
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+            <div className="hidden lg:block overflow-x-auto clean-scroll">
+              <table className="w-full min-w-[740px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
                     <th className="py-3 px-4">Class &amp; Session</th>
@@ -1518,12 +1509,12 @@ export const FeesPage: React.FC = () => {
                         <div className="font-semibold text-slate-900">{fs.className}</div>
                         <div className="text-slate-500">{fs.academicSession}</div>
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums">{formatINR(fs.tuitionFee)}</td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums">{formatINR(fs.transportFee || 0)}</td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums">
+                      <td className="py-3 px-4 text-right font-display tabular-nums">{formatINR(fs.tuitionFee)}</td>
+                      <td className="py-3 px-4 text-right font-display tabular-nums">{formatINR(fs.transportFee || 0)}</td>
+                      <td className="py-3 px-4 text-right font-display tabular-nums">
                         {formatINR((fs.activityFee || 0) + (fs.labFee || 0))}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
+                      <td className="py-3 px-4 text-right font-display tabular-nums font-semibold text-slate-900">
                         {formatINR(fs.totalAnnualFee)}
                       </td>
                       <td className="py-3 px-4 text-slate-600">
@@ -1546,7 +1537,7 @@ export const FeesPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
-            <div className="md:hidden divide-y divide-slate-200 text-xs">
+            <div className="lg:hidden divide-y divide-slate-200 text-xs">
               {data.feeStructures.map((fs) => (
                 <div key={fs.id} className="p-4 space-y-2">
                   <div className="flex items-start justify-between gap-2">
@@ -1554,13 +1545,13 @@ export const FeesPage: React.FC = () => {
                       <div className="font-semibold text-sm text-slate-900">{fs.className}</div>
                       <div className="text-[11px] text-slate-500">{fs.academicSession} · {fs.instalmentsCount} instalments</div>
                     </div>
-                    <div className="font-mono font-bold text-sm text-slate-900 tabular-nums">
+                    <div className="font-display font-bold text-sm text-slate-900 tabular-nums">
                       {formatINR(fs.totalAnnualFee)}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
                     <span>Tuition {formatINR(fs.tuitionFee)} · Transport {formatINR(fs.transportFee || 0)}</span>
-                    <span className="font-mono">Due {formatDisplayDate(fs.dueDate)}</span>
+                    <span className="font-display tabular-nums">Due {formatDisplayDate(fs.dueDate)}</span>
                   </div>
                   {canWriteFinance && (
                     <div className="flex justify-end">
@@ -1593,7 +1584,7 @@ export const FeesPage: React.FC = () => {
           <form onSubmit={handleRecordPayment} className="space-y-4">
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs flex justify-between">
               <span className="text-slate-600">Remaining Balance:</span>
-              <span className="font-mono font-semibold text-red-700">
+              <span className="font-display tabular-nums font-semibold text-red-700">
                 {formatINR(
                   Math.max(0, recordPayTarget.expectedAmount - recordPayTarget.concessionAmount - recordPayTarget.paidAmount)
                 )}
@@ -1608,7 +1599,7 @@ export const FeesPage: React.FC = () => {
                   required
                   value={payForm.amount}
                   onChange={(e) => setPayForm({ ...payForm, amount: Number(e.target.value) })}
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
                 />
               </div>
               <div>
@@ -1618,7 +1609,7 @@ export const FeesPage: React.FC = () => {
                   required
                   value={payForm.date}
                   onChange={(e) => setPayForm({ ...payForm, date: e.target.value })}
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
                 />
               </div>
               <div>
@@ -1640,7 +1631,7 @@ export const FeesPage: React.FC = () => {
                   placeholder="UTR / Cheque / Slip No."
                   value={payForm.referenceNo}
                   onChange={(e) => setPayForm({ ...payForm, referenceNo: e.target.value })}
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
                 />
               </div>
             </div>
@@ -1697,7 +1688,7 @@ export const FeesPage: React.FC = () => {
                   className="p-4 rounded-lg border border-slate-200 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div>
-                    <div className="font-mono font-semibold text-slate-900">
+                    <div className="font-display tabular-nums font-semibold text-slate-900">
                       {tx.receiptNumber} · {formatINR(tx.amount)}
                     </div>
                     <div className="text-slate-600 mt-0.5">
@@ -1727,7 +1718,7 @@ export const FeesPage: React.FC = () => {
               <div className="pt-3 mt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                 <div className="text-slate-600">
                   Remaining Balance:{' '}
-                  <strong className="font-mono text-red-700">{formatINR(getFeeBalance(historyTarget))}</strong>
+                  <strong className="font-display tabular-nums text-red-700">{formatINR(getFeeBalance(historyTarget))}</strong>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -1764,7 +1755,7 @@ export const FeesPage: React.FC = () => {
           {concessionTarget && (
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs flex justify-between">
               <span className="text-slate-600">Max Allowed Waiver (Expected − Paid):</span>
-              <span className="font-mono font-semibold text-slate-900">
+              <span className="font-display tabular-nums font-semibold text-slate-900">
                 {formatINR(Math.max(0, concessionTarget.expectedAmount - concessionTarget.paidAmount))}
               </span>
             </div>
@@ -1782,7 +1773,7 @@ export const FeesPage: React.FC = () => {
               required
               value={concessionForm.concessionAmount}
               onChange={(e) => setConcessionForm({ ...concessionForm, concessionAmount: Number(e.target.value) })}
-              className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+              className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
             />
           </div>
           <div>
@@ -1894,7 +1885,7 @@ export const FeesPage: React.FC = () => {
                 required
                 value={structureForm.tuitionFee}
                 onChange={(e) => setStructureForm({ ...structureForm, tuitionFee: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -1904,7 +1895,7 @@ export const FeesPage: React.FC = () => {
                 min={0}
                 value={structureForm.transportFee}
                 onChange={(e) => setStructureForm({ ...structureForm, transportFee: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -1914,7 +1905,7 @@ export const FeesPage: React.FC = () => {
                 min={0}
                 value={structureForm.activityFee}
                 onChange={(e) => setStructureForm({ ...structureForm, activityFee: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -1924,7 +1915,7 @@ export const FeesPage: React.FC = () => {
                 min={0}
                 value={structureForm.labFee}
                 onChange={(e) => setStructureForm({ ...structureForm, labFee: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -1935,7 +1926,7 @@ export const FeesPage: React.FC = () => {
                 max={12}
                 value={structureForm.instalmentsCount}
                 onChange={(e) => setStructureForm({ ...structureForm, instalmentsCount: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -1945,7 +1936,7 @@ export const FeesPage: React.FC = () => {
                 required
                 value={structureForm.dueDate}
                 onChange={(e) => setStructureForm({ ...structureForm, dueDate: e.target.value })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
           </div>
@@ -2004,7 +1995,7 @@ export const FeesPage: React.FC = () => {
                 required
                 value={newLedgerForm.expectedAmount}
                 onChange={(e) => setNewLedgerForm({ ...newLedgerForm, expectedAmount: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -2015,7 +2006,7 @@ export const FeesPage: React.FC = () => {
                 max={newLedgerForm.expectedAmount}
                 value={newLedgerForm.concessionAmount}
                 onChange={(e) => setNewLedgerForm({ ...newLedgerForm, concessionAmount: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
           </div>
@@ -2038,7 +2029,7 @@ export const FeesPage: React.FC = () => {
               required
               value={newLedgerForm.dueDate}
               onChange={(e) => setNewLedgerForm({ ...newLedgerForm, dueDate: e.target.value })}
-              className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+              className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
             />
           </div>
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
@@ -2085,28 +2076,28 @@ export const FeesPage: React.FC = () => {
             </select>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 min-[440px]:grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <div className="text-slate-500">Active Students</div>
-              <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+              <div className="mt-1 text-lg font-bold font-display tabular-nums text-slate-900">
                 {bulkPlan.matchedActiveStudents}
               </div>
             </div>
             <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
               <div className="text-emerald-700">New Ledgers</div>
-              <div className="mt-1 text-lg font-bold font-mono tabular-nums text-emerald-800">
+              <div className="mt-1 text-lg font-bold font-display tabular-nums text-emerald-800">
                 {bulkPlan.toCreate.length}
               </div>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <div className="text-slate-500">Skipped (Exists)</div>
-              <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-700">
+              <div className="mt-1 text-lg font-bold font-display tabular-nums text-slate-700">
                 {bulkPlan.skippedExistingCount}
               </div>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <div className="text-slate-500">Total New Value</div>
-              <div className="mt-1 text-base font-bold font-mono tabular-nums text-slate-900">
+              <div className="mt-1 text-base font-bold font-display tabular-nums text-slate-900">
                 {formatINR(bulkPlan.totalExpectedAmount)}
               </div>
             </div>
@@ -2133,13 +2124,13 @@ export const FeesPage: React.FC = () => {
                   {bulkPlan.perClassBreakdown.map((row) => (
                     <tr key={row.classId}>
                       <td className="py-2 px-3 font-medium text-slate-900">{row.className}</td>
-                      <td className="py-2 px-3 text-right font-mono tabular-nums">
+                      <td className="py-2 px-3 text-right font-display tabular-nums">
                         {formatINR(row.annualFee)}
                       </td>
-                      <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-500">
+                      <td className="py-2 px-3 text-right font-display tabular-nums text-slate-500">
                         {row.skippedCount}
                       </td>
-                      <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-teal-800">
+                      <td className="py-2 px-3 text-right font-display tabular-nums font-semibold text-teal-800">
                         {row.toCreateCount}
                       </td>
                     </tr>
@@ -2188,7 +2179,7 @@ export const FeesPage: React.FC = () => {
         subtitle={`${overdueQueueAccounts.length} pending or overdue account${overdueQueueAccounts.length === 1 ? '' : 's'}`}
         maxWidthClass="max-w-xl"
         badge={
-          <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+          <span className="text-[11px] font-display tabular-nums font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
             {selectedReminderIds.size} selected
           </span>
         }
@@ -2299,7 +2290,7 @@ export const FeesPage: React.FC = () => {
                 Clear
               </button>
             </div>
-            <div className="font-mono font-semibold text-slate-900 tabular-nums">
+            <div className="font-display font-semibold text-slate-900 tabular-nums">
               {formatINR(
                 overdueQueueAccounts
                   .filter((f) => selectedReminderIds.has(f.id))
@@ -2344,7 +2335,7 @@ export const FeesPage: React.FC = () => {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-slate-900 truncate">{f.studentName}</span>
-                        <span className="font-mono font-bold text-slate-900 tabular-nums shrink-0">
+                        <span className="font-display font-bold text-slate-900 tabular-nums shrink-0">
                           {formatINR(bal)}
                         </span>
                       </div>
@@ -2363,7 +2354,7 @@ export const FeesPage: React.FC = () => {
                         {stu?.guardianPhone && (
                           <>
                             <span>·</span>
-                            <span className="font-mono">{stu.guardianPhone}</span>
+                            <span className="font-display tabular-nums">{stu.guardianPhone}</span>
                           </>
                         )}
                       </div>

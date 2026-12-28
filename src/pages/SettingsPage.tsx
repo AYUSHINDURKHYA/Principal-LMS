@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Building2,
+  ArrowLeft,
   Download,
-  FlaskConical,
+  GraduationCap,
+  Play,
   Plus,
   RefreshCw,
   Save,
@@ -22,9 +23,9 @@ import {
   updateSchoolRecord,
   updateSchoolUserRole,
 } from '../services/firestoreService';
-import { clearDemoSchoolData } from '../services/demoSeedService';
 import { AutomationStatusSection } from '../components/AutomationStatusSection';
 import { AnimatedTabs } from '../components/ui/VisualKit';
+import { DEMO_SCHOOL_NAME } from '../services/demoSeedService';
 import type { UserRole, UserStatus } from '../types/models';
 import { downloadCSV, formatTimestamp, roleLabel, todayISO } from '../utils/formatters';
 
@@ -32,21 +33,24 @@ type SettingsTab = 'profile' | 'academics' | 'users' | 'automation' | 'demo' | '
 
 export const SettingsPage: React.FC = () => {
   const {
-    firebaseUser,
     appUser,
     activeSchool,
+    operationalSchool,
     isDemoMode,
     refreshProfile,
-    switchWorkspace,
     initializeOrResetDemo,
+    switchWorkspace,
   } = useAuth();
   const { data, refreshData } = useSchoolData();
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
   const [saving, setSaving] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoProgress, setDemoProgress] = useState<{ label: string; percent: number } | null>(null);
 
   const isSchoolAdmin = appUser?.role === 'school_admin';
+  const canManageDemo = appUser?.role === 'school_admin' || appUser?.role === 'principal';
   const schoolId = activeSchool?.id || '';
 
   // Profile Form
@@ -375,45 +379,58 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const handleSeedDemo = async () => {
-    setSaving(true);
-    try {
-      await initializeOrResetDemo();
-      await refreshData();
-      showToast('Isolated Demo School seeded with realistic sample school data.');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to seed demo workspace.', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleClearDemo = async () => {
-    if (!firebaseUser) return;
-    setSaving(true);
-    try {
-      await clearDemoSchoolData(firebaseUser.uid);
-      await switchWorkspace('operational');
-      await refreshData();
-      showToast('Demo School records cleared. Returned to Operational School.');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to clear demo data.', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const auditModules = Array.from(new Set(data.auditLogs.map((l) => l.module))).sort();
   const filteredAuditLogs = data.auditLogs
     .filter((l) => auditModuleFilter === 'all' || l.module === auditModuleFilter)
     .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+
+  const handleLaunchOrResetDemo = async (resetFresh: boolean) => {
+    if (!canManageDemo) return;
+    setDemoBusy(true);
+    setDemoProgress({ label: `Preparing ${DEMO_SCHOOL_NAME}...`, percent: 5 });
+    try {
+      if (resetFresh) {
+        const summary = await initializeOrResetDemo((label, percent) => {
+          setDemoProgress({ label, percent });
+        });
+        if (summary) {
+          showToast(
+            `${summary.schoolName} ready: ${summary.classesCount} classes, ${summary.studentsCount} students & ${summary.staffCount} staff.`
+          );
+        }
+      } else {
+        await switchWorkspace('demo', (label, percent) => {
+          setDemoProgress({ label, percent });
+        });
+        showToast(`Opened ${DEMO_SCHOOL_NAME} Demo Campus.`);
+      }
+      await refreshData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to launch Demo School.', 'error');
+    } finally {
+      setDemoBusy(false);
+      setTimeout(() => setDemoProgress(null), 1200);
+    }
+  };
+
+  const handleReturnToRealSchool = async () => {
+    setDemoBusy(true);
+    try {
+      await switchWorkspace('operational');
+      showToast(`Returned to ${operationalSchool?.name || 'your school'}.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to switch back.', 'error');
+    } finally {
+      setDemoBusy(false);
+    }
+  };
 
   const tabs: { key: SettingsTab; label: string }[] = [
     { key: 'profile', label: 'School Profile & Thresholds' },
     { key: 'academics', label: 'Classes, Sections & Subjects' },
     { key: 'users', label: 'Users & Role Permissions' },
     ...(isSchoolAdmin ? [{ key: 'automation' as SettingsTab, label: 'Automation Status' }] : []),
-    { key: 'demo', label: 'Demo School Workspace' },
+    ...(canManageDemo ? [{ key: 'demo' as SettingsTab, label: 'Demo School' }] : []),
     { key: 'audit', label: `Audit Logs (${data.auditLogs.length})` },
   ];
 
@@ -454,7 +471,7 @@ export const SettingsPage: React.FC = () => {
                 required
                 value={profileForm.code}
                 onChange={(e) => setProfileForm({ ...profileForm, code: e.target.value })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -471,7 +488,7 @@ export const SettingsPage: React.FC = () => {
                 required
                 value={profileForm.academicSession}
                 onChange={(e) => setProfileForm({ ...profileForm, academicSession: e.target.value })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -515,7 +532,7 @@ export const SettingsPage: React.FC = () => {
                   required
                   value={profileForm.minAttendancePct}
                   onChange={(e) => setProfileForm({ ...profileForm, minAttendancePct: Number(e.target.value) })}
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
                 />
               </div>
               <div>
@@ -527,7 +544,7 @@ export const SettingsPage: React.FC = () => {
                   required
                   value={profileForm.minPassMarksPct}
                   onChange={(e) => setProfileForm({ ...profileForm, minPassMarksPct: Number(e.target.value) })}
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
                 />
               </div>
               <div>
@@ -541,7 +558,7 @@ export const SettingsPage: React.FC = () => {
                   onChange={(e) =>
                     setProfileForm({ ...profileForm, consecutiveAbsenceDays: Number(e.target.value) })
                   }
-                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
                 />
               </div>
             </div>
@@ -582,7 +599,7 @@ export const SettingsPage: React.FC = () => {
                 max={100}
                 value={newClassOrder}
                 onChange={(e) => setNewClassOrder(Number(e.target.value))}
-                className="w-16 px-2 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-16 px-2 py-1.5 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
                 title="Display order"
               />
               <button
@@ -694,7 +711,7 @@ export const SettingsPage: React.FC = () => {
                   placeholder="Code"
                   value={newSubCode}
                   onChange={(e) => setNewSubCode(e.target.value)}
-                  className="w-24 px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
+                  className="w-24 px-3 py-1.5 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
                 />
               </div>
               <div className="flex gap-2">
@@ -721,7 +738,7 @@ export const SettingsPage: React.FC = () => {
                 <div key={sub.id} className="py-2 flex items-center justify-between text-xs">
                   <div>
                     <div className="font-medium text-slate-800">{sub.name}</div>
-                    <div className="text-slate-400 font-mono">
+                    <div className="text-slate-400 font-display tabular-nums">
                       {sub.code} · {sub.department}
                     </div>
                   </div>
@@ -743,13 +760,7 @@ export const SettingsPage: React.FC = () => {
       {/* TAB 3: USER ROLES & ACCESS CONTROL */}
       {activeTab === 'users' && (
         <div className="space-y-5">
-          {isDemoMode && (
-            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-              User role invitations belong to your <strong>Operational School</strong>. Switch to Live School from the sidebar to invite or manage real Google accounts.
-            </div>
-          )}
-
-          {isSchoolAdmin && !isDemoMode && (
+          {isSchoolAdmin && (
             <section className="surface-card rounded-2xl p-5">
               <h2 className="text-sm font-semibold text-slate-900 mb-1">Grant Access to a Google Account</h2>
               <p className="text-xs text-slate-500 mb-4">
@@ -797,7 +808,7 @@ export const SettingsPage: React.FC = () => {
                     {data.userInvites.map((inv) => (
                       <div key={inv.id} className="py-2 flex items-center justify-between gap-2">
                         <div>
-                          <span className="font-mono text-slate-900">{inv.email}</span> ·{' '}
+                          <span className="font-display tabular-nums text-slate-900">{inv.email}</span> ·{' '}
                           <span className="font-medium text-teal-800">{roleLabel(inv.role)}</span> ·{' '}
                           <span className="text-slate-500 capitalize">{inv.status}</span>
                         </div>
@@ -963,75 +974,105 @@ export const SettingsPage: React.FC = () => {
         />
       )}
 
-      {/* TAB 4: ISOLATED DEMO SCHOOL WORKSPACE */}
-      {activeTab === 'demo' && (
-        <section className="surface-card rounded-2xl p-6 space-y-5">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-              <FlaskConical className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Demo School Workspace
-              </h2>
-              <p className="text-xs text-slate-600 mt-1 max-w-xl">
-                Isolated sample data scoped to your account. Never touches live records — reset anytime.
+      {/* TAB 3C: DEMO SCHOOL (ST. JOSEPH SENIOR SECONDARY SCHOOL) */}
+      {activeTab === 'demo' && canManageDemo && (
+        <section className="surface-card rounded-2xl p-5 sm:p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-full">
+                <GraduationCap className="w-3.5 h-3.5" />
+                Isolated Demonstration Campus
+              </div>
+              <h2 className="text-lg font-bold text-slate-900">{DEMO_SCHOOL_NAME}</h2>
+              <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
+                Launch a complete, realistic school workspace solely for live demonstrations — completely separate from{' '}
+                <strong>{operationalSchool?.name || 'your real school'}</strong>. Nothing you do inside the demo affects your real school records.
               </p>
             </div>
+            {isDemoMode && (
+              <button
+                type="button"
+                disabled={demoBusy}
+                onClick={() => void handleReturnToRealSchool()}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl shrink-0 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Return to My School
+              </button>
+            )}
           </div>
 
-          <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-slate-500">Current Active Workspace</div>
-              <div className="text-sm font-semibold text-slate-900 mt-0.5">
-                {activeSchool?.name} ({isDemoMode ? 'Demo Workspace' : 'Live Operational School'})
+          <div className="grid grid-cols-1 min-[440px]:grid-cols-2 xl:grid-cols-4 gap-3">
+            {[
+              { label: 'Classes', value: '15 (Nursery–12)', note: '20 sections (A & B)' },
+              { label: 'Students', value: '263', note: '16–20 per class w/ guardians' },
+              { label: 'Staff & Faculty', value: '32', note: '24 teachers + 8 admin/support' },
+              { label: 'Live Workflows', value: 'Full ERP', note: 'Attendance, exams, fees & alerts' },
+            ].map((item) => (
+              <div key={item.label} className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
+                <div className="text-[11px] font-medium text-slate-500">{item.label}</div>
+                <div className="text-base font-bold text-slate-900 mt-0.5 tabular-nums">{item.value}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">{item.note}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="rounded-xl border border-slate-200/80 bg-white p-4 text-xs text-slate-600 space-y-1.5">
+            <div className="font-semibold text-slate-900">Included Demonstration Data</div>
+            <p>
+              Pre-Primary (Nursery, LKG, UKG), Primary (1–5), Middle (6–8), Secondary (9–10), and Senior Secondary (11–12) with CBSE subjects, authentic Indian student &amp; guardian names, 10-digit mobile numbers, 5-day attendance logs, Unit Test 1 &amp; Mid-Term marks, 4 pending leave requests, substitute assignments, 10 parent queries (all statuses incl. 2 escalated), complete INR fee ledgers &amp; receipts, attention follow-ups, notifications, and audit history.
+            </p>
+          </div>
+
+          {demoProgress && (
+            <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-4 space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-teal-900">
+                <span>{demoProgress.label}</span>
+                <span className="font-display tabular-nums">{demoProgress.percent}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-teal-100 overflow-hidden">
+                <div
+                  className="h-full bg-teal-600 transition-all duration-300"
+                  style={{ width: `${demoProgress.percent}%` }}
+                />
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {isDemoMode ? (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void switchWorkspace('operational')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
-                >
-                  <Building2 className="w-3.5 h-3.5" /> Switch to Live School
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void switchWorkspace('demo')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
-                >
-                  <FlaskConical className="w-3.5 h-3.5" /> Switch to Demo School
-                </button>
-              )}
+          )}
 
+          <div className="flex flex-col sm:flex-row gap-3 pt-1">
+            {!isDemoMode && (
               <button
                 type="button"
-                disabled={saving}
-                onClick={() => void handleSeedDemo()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg"
+                disabled={demoBusy}
+                onClick={() => void handleLaunchOrResetDemo(false)}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-60 rounded-xl shadow-sm cursor-pointer"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${saving ? 'animate-spin' : ''}`} />
-                {saving ? 'Seeding Demo Data...' : 'Initialize / Reset Demo School'}
+                <Play className="w-3.5 h-3.5" />
+                Open St. Joseph Demo School
               </button>
-
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleClearDemo()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-700 bg-white border border-red-300 hover:bg-red-50 rounded-lg"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Wipe Demo Records
-              </button>
-            </div>
+            )}
+            <button
+              type="button"
+              disabled={demoBusy}
+              onClick={() => void handleLaunchOrResetDemo(true)}
+              className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-5 text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-60 ${
+                isDemoMode
+                  ? 'text-white bg-teal-700 hover:bg-teal-800 shadow-sm'
+                  : 'text-slate-800 bg-white border border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${demoBusy ? 'animate-spin' : ''}`} />
+              {demoBusy
+                ? 'Setting up Demo School...'
+                : isDemoMode
+                ? 'Rebuild / Reset Full Demo Data'
+                : 'Seed Fresh Demo Data'}
+            </button>
           </div>
         </section>
       )}
 
-      {/* TAB 5: AUDIT LOGS */}
+      {/* TAB 4: AUDIT LOGS */}
       {activeTab === 'audit' && (
         <section className="surface-card rounded-2xl overflow-hidden">
           <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
@@ -1089,7 +1130,7 @@ export const SettingsPage: React.FC = () => {
                 <tbody className="divide-y divide-slate-200 text-xs">
                   {filteredAuditLogs.map((log) => (
                     <tr key={log.id} className="hover:bg-slate-50">
-                      <td className="py-2.5 px-4 font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                      <td className="py-2.5 px-4 font-display tabular-nums text-slate-500 whitespace-nowrap">
                         {formatTimestamp(log.createdAt)}
                       </td>
                       <td className="py-2.5 px-4">
@@ -1098,7 +1139,7 @@ export const SettingsPage: React.FC = () => {
                       </td>
                       <td className="py-2.5 px-4 whitespace-nowrap">
                         <div className="font-medium text-slate-800">{log.module}</div>
-                        <div className="font-mono text-[11px] text-teal-700">{log.action}</div>
+                        <div className="font-display tabular-nums text-[11px] text-teal-700">{log.action}</div>
                       </td>
                       <td className="py-2.5 px-4 text-slate-700">{log.summary}</td>
                     </tr>
@@ -1111,11 +1152,11 @@ export const SettingsPage: React.FC = () => {
                 <div key={log.id} className="p-4 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-slate-900">{log.module}</span>
-                    <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+                    <span className="font-display text-[11px] text-slate-500 tabular-nums shrink-0">
                       {formatTimestamp(log.createdAt)}
                     </span>
                   </div>
-                  <div className="font-mono text-[11px] text-teal-700">{log.action}</div>
+                  <div className="font-display tabular-nums text-[11px] text-teal-700">{log.action}</div>
                   <div className="text-slate-700 leading-snug">{log.summary}</div>
                   <div className="text-[11px] text-slate-500">
                     {log.actorName} · {roleLabel(log.actorRole)}

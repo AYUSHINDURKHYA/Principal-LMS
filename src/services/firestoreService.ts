@@ -210,6 +210,20 @@ export async function markNotificationRead(notificationId: string): Promise<void
   }
 }
 
+export async function clearReadNotifications(notificationIds: string[]): Promise<void> {
+  const targets = notificationIds.slice(0, 50);
+  if (targets.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    targets.forEach((id) => {
+      batch.delete(doc(db, 'notifications', id));
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'notifications');
+  }
+}
+
 // Generic create/update/delete for standard school collections
 export async function createEntityDoc(
   collectionName: string,
@@ -550,12 +564,12 @@ export const loadAllSchoolData = async (schoolId: string, role: UserRole) => {
     fetchSchoolCollection<Subject>('subjects', schoolId, 100),
     fetchSchoolCollection<StaffMember>('staff', schoolId, 250),
     fetchSchoolCollection<Student>('students', schoolId, 500),
-    fetchSchoolCollection<AttendanceRecord>('attendance', schoolId, 1500),
+    fetchSchoolCollection<AttendanceRecord>('attendance', schoolId, 2500),
     fetchSchoolCollection<LeaveRequest>('leaveRequests', schoolId, 200),
     fetchSchoolCollection<SubstituteAssignment>('substituteAssignments', schoolId, 200),
     fetchSchoolCollection<AcademicTask>('academicTasks', schoolId, 200),
     fetchSchoolCollection<Examination>('examinations', schoolId, 50),
-    fetchSchoolCollection<AcademicResult>('academicResults', schoolId, 1000),
+    fetchSchoolCollection<AcademicResult>('academicResults', schoolId, 2500),
     fetchSchoolCollection<StudentFollowUp>('studentFollowUps', schoolId, 250),
     fetchSchoolCollection<Complaint>('complaints', schoolId, 250),
     canSeeFinance ? fetchSchoolCollection<FeeStructure>('feeStructures', schoolId, 100) : Promise.resolve([]),

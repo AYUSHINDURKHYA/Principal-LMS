@@ -13,7 +13,6 @@ import {
   ClipboardList,
   Clock3,
   Download,
-  FlaskConical,
   GraduationCap,
   IndianRupee,
   MessageSquareWarning,
@@ -44,6 +43,7 @@ import { useSchoolData } from '../context/SchoolDataContext';
 import { useToast } from '../components/Toast';
 import { Modal } from '../components/Modal';
 import { SlideOverDrawer } from '../components/SlideOverDrawer';
+import { DashboardAiSuggestions } from '../components/DashboardAiSuggestions';
 import {
   AnimatedNumber,
   DashboardSkeleton,
@@ -87,7 +87,7 @@ import {
 import { downloadExecutiveReportPDF } from '../utils/pdfGenerator';
 
 export const DashboardPage: React.FC = () => {
-  const { appUser, activeSchool, isDemoMode, switchWorkspace } = useAuth();
+  const { appUser, activeSchool } = useAuth();
   const { data, loading, studentFlags } = useSchoolData();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -96,10 +96,10 @@ export const DashboardPage: React.FC = () => {
   const [selectedClassId, setSelectedClassId] = useState('all');
   const [selectedSectionId, setSelectedSectionId] = useState('all');
   const [selectedDepartment, setSelectedDepartment] = useState('all');
-  const [launchingDemo, setLaunchingDemo] = useState(false);
 
-  // Inline Priority Alert action states & slide-over detail drawer
+  // Inline Priority Alert action states, severity filter & slide-over detail drawer
   const [selectedAlert, setSelectedAlert] = useState<PriorityAlert | null>(null);
+  const [alertSeverityFilter, setAlertSeverityFilter] = useState<'all' | 'critical' | 'warning'>('all');
   const [busyAlertId, setBusyAlertId] = useState<string | null>(null);
   const [quickFollowUpFlag, setQuickFollowUpFlag] = useState<StudentAttentionFlag | null>(null);
   const [quickFollowUpSaving, setQuickFollowUpSaving] = useState(false);
@@ -121,7 +121,6 @@ export const DashboardPage: React.FC = () => {
     appUser?.role === 'school_admin' ||
     appUser?.role === 'principal' ||
     appUser?.role === 'accounts_staff';
-  const canSwitchDemo = isPrincipalOrAdmin;
 
   const departments = useMemo(() => {
     const set = new Set<string>();
@@ -317,6 +316,26 @@ export const DashboardPage: React.FC = () => {
     selectedDepartment,
   ]);
 
+  const criticalAlertCount = useMemo(
+    () => filteredPriorityAlerts.filter((a) => a.severity === 'critical').length,
+    [filteredPriorityAlerts]
+  );
+
+  const warningAlertCount = useMemo(
+    () => filteredPriorityAlerts.filter((a) => a.severity !== 'critical').length,
+    [filteredPriorityAlerts]
+  );
+
+  const visiblePriorityAlerts = useMemo(() => {
+    if (alertSeverityFilter === 'critical') {
+      return filteredPriorityAlerts.filter((a) => a.severity === 'critical');
+    }
+    if (alertSeverityFilter === 'warning') {
+      return filteredPriorityAlerts.filter((a) => a.severity !== 'critical');
+    }
+    return filteredPriorityAlerts;
+  }, [filteredPriorityAlerts, alertSeverityFilter]);
+
   const summary = useMemo(
     () =>
       buildOperationalSummary({
@@ -440,18 +459,6 @@ export const DashboardPage: React.FC = () => {
     showToast('Executive Summary PDF downloaded.');
   };
 
-  const handleLaunchDemo = async () => {
-    setLaunchingDemo(true);
-    try {
-      await switchWorkspace('demo');
-      showToast('Demo School Workspace loaded with sample school data.');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to launch demo school.', 'error');
-    } finally {
-      setLaunchingDemo(false);
-    }
-  };
-
   // Lookup maps for inline Dashboard alert actions
   const leaveMap = useMemo(() => new Map(data.leaveRequests.map((l) => [l.id, l])), [data.leaveRequests]);
   const complaintMap = useMemo(() => new Map(data.complaints.map((c) => [c.id, c])), [data.complaints]);
@@ -518,6 +525,15 @@ export const DashboardPage: React.FC = () => {
         status: decision,
         reviewedBy: appUser.uid,
         reviewNotes,
+      });
+      await createSchoolNotification({
+        schoolId,
+        title: `Leave ${decision === 'approved' ? 'Approved' : 'Rejected'}: ${lr.staffName}`,
+        message: `${lr.leaveType} leave (${formatDisplayDate(lr.startDate)} – ${formatDisplayDate(lr.endDate)}) was ${decision}.`,
+        category: 'leave',
+        severity: decision === 'approved' ? 'info' : 'warning',
+        targetRoles: ['school_admin', 'principal', 'teacher'],
+        linkPath: '/staff?tab=leave',
       });
       await createAuditLog({
         schoolId,
@@ -743,7 +759,7 @@ export const DashboardPage: React.FC = () => {
         />
         <div className="absolute inset-0 bg-arch-grid opacity-30 pointer-events-none" aria-hidden="true" />
 
-        <div className="relative z-10 p-4 sm:p-6 lg:p-7 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 sm:gap-6">
+        <div className="relative z-10 p-4 sm:p-5 lg:p-6 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 sm:gap-5">
           <div className="space-y-2 sm:space-y-2.5 max-w-xl">
             <div className="text-[11px] sm:text-xs font-medium text-teal-200/95 tracking-wide">
               {activeSchool?.name || 'School Workspace'}
@@ -776,17 +792,6 @@ export const DashboardPage: React.FC = () => {
                 <Box className="w-3.5 h-3.5 text-teal-300" />
                 3D Campus
               </Link>
-              {canSwitchDemo && !isDemoMode && isEmptySchool && (
-                <button
-                  type="button"
-                  disabled={launchingDemo}
-                  onClick={() => void handleLaunchDemo()}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-600/90 hover:bg-teal-500 border border-white/15 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <FlaskConical className="w-3.5 h-3.5" />
-                  {launchingDemo ? 'Loading Demo...' : 'Demo School'}
-                </button>
-              )}
             </div>
           </div>
 
@@ -855,7 +860,7 @@ export const DashboardPage: React.FC = () => {
       </section>
 
       {/* Filters Toolbar */}
-      <section className="surface-card rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-end sm:justify-between gap-3">
+      <section className="surface-card rounded-2xl px-3.5 py-3 sm:px-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-end sm:justify-between gap-2.5 sm:gap-3">
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-2.5 sm:gap-3 w-full sm:w-auto">
           <div className="min-w-0">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Date</label>
@@ -865,7 +870,7 @@ export const DashboardPage: React.FC = () => {
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="w-full pl-8 pr-2.5 py-2 text-xs font-mono border border-slate-200 rounded-xl bg-slate-50/70 hover:bg-white focus:bg-white text-slate-800 focus:outline-none focus:border-teal-600 transition-colors"
+                className="w-full pl-8 pr-2.5 py-2 text-xs font-display tabular-nums border border-slate-200 rounded-xl bg-slate-50/70 hover:bg-white focus:bg-white text-slate-800 focus:outline-none focus:border-teal-600 transition-colors"
               />
             </div>
           </div>
@@ -934,9 +939,9 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         <div className="text-xs text-slate-500 font-medium">
-          Showing <span className="font-mono font-semibold text-slate-800 tabular-nums">{filteredStudents.length}</span> students
+          Showing <span className="font-display font-semibold text-slate-800 tabular-nums">{filteredStudents.length}</span> students
           <span className="mx-1.5 text-slate-300">·</span>
-          <span className="font-mono font-semibold text-slate-800 tabular-nums">{filteredStaff.length}</span> staff
+          <span className="font-display font-semibold text-slate-800 tabular-nums">{filteredStaff.length}</span> staff
         </div>
       </section>
 
@@ -956,748 +961,416 @@ export const DashboardPage: React.FC = () => {
                 Ready for setup
               </h2>
               <p className="text-sm text-slate-600 mt-1">
-                Add classes, staff, and students for <strong>{activeSchool?.name}</strong> — or explore the Demo School.
+                Add staff, students, and daily attendance records for <strong>{activeSchool?.name}</strong> to populate your live dashboard, AI suggestions, and 3D campus.
               </p>
             </div>
             <div className="flex flex-wrap gap-2.5">
-              {canSwitchDemo && !isDemoMode && (
-                <button
-                  type="button"
-                  disabled={launchingDemo}
-                  onClick={() => void handleLaunchDemo()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors whitespace-nowrap shadow-xs cursor-pointer"
-                >
-                  <FlaskConical className="w-4 h-4" />
-                  {launchingDemo ? 'Preparing Demo...' : 'Open Demo School'}
-                </button>
-              )}
               <Link
                 to="/settings"
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors whitespace-nowrap shadow-xs"
               >
                 <Settings className="w-4 h-4" />
                 Configure School
               </Link>
+              <Link
+                to="/campus-3d"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors whitespace-nowrap"
+              >
+                <Box className="w-4 h-4" />
+                Preview 3D Campus
+              </Link>
             </div>
           </div>
         </section>
       )}
 
-      {/* Role-Tailored Action Queue Strip */}
-      {!isEmptySchool && isPrincipalOrAdmin && (pendingLeavesQueue.length > 0 || escalatedComplaintsQueue.length > 0) && (
-        <section className="surface-card rounded-2xl p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-display text-sm font-bold text-slate-900">Quick Approvals &amp; Escalations</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                One-tap decisions synced live.
-              </p>
+      {/* Primary Asymmetric Bento Command Row: School Pulse (Left) + Scrollable Priority Alerts Inbox (Right) */}
+      <section className="grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-5 items-stretch">
+        {/* Left: Compact School Pulse KPI Bento */}
+        <div className="xl:col-span-7 flex flex-col gap-3" aria-label="Key School Indicators">
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <h2 className="font-display text-sm font-bold text-slate-900 tracking-tight">School Pulse</h2>
+            <span className="text-[11px] font-medium text-slate-500">
+              {formatDisplayDate(selectedDate)}
+              {hasActiveFilters ? ' · Filtered' : ''}
+            </span>
+          </div>
+
+          {loading ? (
+            <div className="grid grid-cols-1 min-[460px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3 gap-3 flex-1">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className="surface-card rounded-2xl p-4 animate-pulse h-28" />
+              ))}
             </div>
-            <Link to="/staff?tab=leave" className="text-xs font-semibold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1">
-              All Leave Requests ({pendingLeavesCount}) <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {pendingLeavesQueue.map((lr) => {
-              const busy = busyAlertId === `leave-${lr.id}`;
-              return (
-                <div
-                  key={lr.id}
-                  className="surface-card-interactive p-4 rounded-xl bg-slate-50/60 flex flex-col justify-between gap-3"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                          <CalendarClock className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-slate-900 truncate">{lr.staffName}</div>
-                          <div className="text-[11px] text-slate-500">{lr.department}</div>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-xs text-slate-700 mt-2.5 font-medium">
-                      {lr.leaveType} Leave · {formatDisplayDate(lr.startDate)} – {formatDisplayDate(lr.endDate)}
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">{lr.reason}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleQuickLeaveDecision(lr, 'approved')}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <Check className="w-3.5 h-3.5" /> Approve
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleQuickLeaveDecision(lr, 'rejected')}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" /> Reject
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-            {escalatedComplaintsQueue.map((c) => (
-              <Link
-                key={c.id}
-                to={`/complaints?ticket=${c.id}`}
-                className="group p-4 rounded-xl border border-red-200/80 bg-red-50/40 hover:bg-red-50/80 hover:border-red-300 transition-all flex flex-col justify-between gap-2.5"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-red-800 inline-flex items-center gap-1.5">
-                      <AlertOctagon className="w-3.5 h-3.5" /> Escalated · {c.ticketNumber}
-                    </span>
-                    <span className="text-[11px] font-mono text-red-700">Due {formatDisplayDate(c.responseDeadline)}</span>
-                  </div>
-                  <div className="text-xs font-semibold text-slate-900 mt-2 line-clamp-1">{c.subject}</div>
-                  <div className="text-[11px] text-slate-600 mt-0.5">
-                    {c.parentName} ({c.studentName}) · {c.assignedDepartment}
-                  </div>
-                </div>
-                <div className="text-xs font-semibold text-red-800 inline-flex items-center gap-1">
-                  Review Escalation <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {!isEmptySchool && isTeacher && (
-        <section className="surface-card rounded-2xl p-5 space-y-3.5">
-          <div>
-            <h2 className="font-display text-sm font-bold text-slate-900">My Daily Teaching Queue</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Direct shortcuts for attendance roll call, early student follow-ups, academic tasks, and parent queries.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <Link
-              to="/students?tab=attendance"
-              className="group surface-card-interactive p-4 rounded-xl bg-slate-50/60"
-            >
-              <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center mb-2.5">
-                <UserCheck className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-medium text-slate-600">Today&apos;s Student Roll</div>
-              <div className="mt-1 text-lg font-bold font-mono text-slate-900 tabular-nums">
-                {studentAttToday.pct !== null ? `${studentAttToday.pct}% marked` : 'Mark Roll'}
-              </div>
-              <div className="mt-1.5 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
-                Open Attendance <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </Link>
-            <Link
-              to="/students?tab=attention"
-              className="group surface-card-interactive p-4 rounded-xl bg-slate-50/60"
-            >
-              <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center mb-2.5">
-                <ShieldAlert className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-medium text-slate-600">Student Support Follow-Ups</div>
-              <div className="mt-1 text-lg font-bold font-mono text-amber-700 tabular-nums">
-                {teacherQueueMetrics.openFollowUps} open
-              </div>
-              <div className="mt-1.5 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
-                Review Flagged Students <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </Link>
-            <Link
-              to="/staff?tab=tasks"
-              className="group surface-card-interactive p-4 rounded-xl bg-slate-50/60"
-            >
-              <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center mb-2.5">
-                <ClipboardList className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-medium text-slate-600">Academic Responsibilities</div>
-              <div className="mt-1 text-lg font-bold font-mono text-slate-900 tabular-nums">
-                {teacherQueueMetrics.activeTasks} pending
-              </div>
-              <div className="mt-1.5 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
-                Update Tasks <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </Link>
-            <Link
-              to="/complaints"
-              className="group surface-card-interactive p-4 rounded-xl bg-slate-50/60"
-            >
-              <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center mb-2.5">
-                <MessageSquareWarning className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-medium text-slate-600">Unresolved Parent Queries</div>
-              <div className="mt-1 text-lg font-bold font-mono text-slate-900 tabular-nums">
-                {teacherQueueMetrics.openQueries} active
-              </div>
-              <div className="mt-1.5 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
-                View Tickets <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </Link>
-          </div>
-        </section>
-      )}
-
-      {!isEmptySchool && isAccountsStaff && (
-        <section className="surface-card rounded-2xl p-5 space-y-3.5">
-          <div>
-            <h2 className="font-display text-sm font-bold text-slate-900">Today&apos;s Fee Collection Desk</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Priority fee follow-ups, overdue dues, missing session ledgers, and fee-related parent queries.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <Link
-              to="/fees?status=overdue"
-              className="group p-4 rounded-xl border border-red-200/80 hover:border-red-300 bg-red-50/40 transition-all"
-            >
-              <div className="w-8 h-8 rounded-lg bg-red-100 text-red-700 flex items-center justify-center mb-2.5">
-                <IndianRupee className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-medium text-red-800">Overdue Fee Accounts</div>
-              <div className="mt-1 text-lg font-bold font-mono text-red-700 tabular-nums">
-                {accountsQueueMetrics.overdueCount} · {formatINR(accountsQueueMetrics.overdueAmount)}
-              </div>
-              <div className="mt-1.5 text-xs text-red-800 font-semibold inline-flex items-center gap-1">
-                Send Notices / Record Pay <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </Link>
-            <Link
-              to="/fees?status=pending"
-              className="group surface-card-interactive p-4 rounded-xl bg-slate-50/60"
-            >
-              <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center mb-2.5">
-                <Clock3 className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-medium text-slate-600">Awaiting First Reminder</div>
-              <div className="mt-1 text-lg font-bold font-mono text-amber-700 tabular-nums">
-                {accountsQueueMetrics.awaitingReminder} accounts
-              </div>
-              <div className="mt-1.5 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
-                Open Follow-Up List <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </Link>
-            <Link
-              to="/fees"
-              className="group surface-card-interactive p-4 rounded-xl bg-slate-50/60"
-            >
-              <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center mb-2.5">
-                <Users className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-medium text-slate-600">Students Without Ledger</div>
-              <div className="mt-1 text-lg font-bold font-mono text-slate-900 tabular-nums">
-                {accountsQueueMetrics.missingLedgers} active
-              </div>
-              <div className="mt-1.5 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
-                Bulk Generate Ledgers <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </Link>
-            <Link
-              to="/complaints"
-              className="group surface-card-interactive p-4 rounded-xl bg-slate-50/60"
-            >
-              <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center mb-2.5">
-                <MessageSquareWarning className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-medium text-slate-600">Accounts &amp; Fee Queries</div>
-              <div className="mt-1 text-lg font-bold font-mono text-slate-900 tabular-nums">
-                {accountsQueueMetrics.feeQueries} open
-              </div>
-              <div className="mt-1.5 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
-                Respond to Parents <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </Link>
-          </div>
-        </section>
-      )}
-
-      {/* 9 Core Principal KPIs (Animated Counters, Sparklines & Progress Meters) */}
-      <section aria-label="Key School Indicators">
-        {loading ? (
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-            {Array.from({ length: 9 }).map((_, idx) => (
-              <div key={idx} className="surface-card rounded-2xl p-4 sm:p-5 animate-pulse h-28 sm:h-32" />
-            ))}
-          </div>
-        ) : (
-          <StaggerGrid className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-            <StaggerItem>
-              <Link
-                to="/students"
-                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
-                      <GraduationCap className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-                    </div>
-                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">Total Students</span>
-                  </div>
-                  <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
-                </div>
-                <div className="mt-3 sm:mt-4 text-2xl sm:text-3xl font-bold text-slate-900 font-mono">
-                  <AnimatedNumber value={filteredStudents.length} />
-                </div>
-                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500">
-                  {data.classes.length} classes · {data.sections.length} sections
-                </div>
-              </Link>
-            </StaggerItem>
-
-            <StaggerItem>
-              <Link
-                to="/staff"
-                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-                      <Users className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-                    </div>
-                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">Staff Strength</span>
-                  </div>
-                  <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
-                </div>
-                <div className="mt-3 sm:mt-4 text-2xl sm:text-3xl font-bold text-slate-900 font-mono">
-                  <AnimatedNumber value={filteredStaff.length} />
-                </div>
-                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
-                  {teachingCount} teaching · {nonTeachingCount} support
-                </div>
-              </Link>
-            </StaggerItem>
-
-            <StaggerItem>
-              <Link
-                to="/students?tab=attendance"
-                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div
-                      className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        studentAttToday.pct !== null && studentAttToday.pct < minAttThreshold
-                          ? 'bg-red-50 text-red-700'
-                          : 'bg-teal-50 text-teal-700'
-                      }`}
-                    >
-                      <UserCheck className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-                    </div>
-                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">
-                      Student Attendance
-                    </span>
-                  </div>
-                  <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
-                </div>
-                <div className="mt-3 flex items-end justify-between gap-2 sm:gap-3">
-                  <div
-                    className={`text-xl sm:text-3xl font-bold font-mono tabular-nums ${
-                      studentAttToday.pct !== null && studentAttToday.pct < minAttThreshold
-                        ? 'text-red-700'
-                        : 'text-slate-900'
-                    }`}
-                  >
-                    {studentAttToday.pct !== null ? (
-                      <AnimatedNumber value={studentAttToday.pct} formatter={(v) => `${v}%`} />
-                    ) : (
-                      'Unmarked'
-                    )}
-                  </div>
-                  <div className="hidden sm:block w-24 pb-0.5 shrink-0">
-                    <MiniSparkBars
-                      values={studentAttSpark}
-                      labels={trendLabels}
-                      barColor="#0D9488"
-                      alertBelow={minAttThreshold}
-                      height={30}
-                    />
-                  </div>
-                </div>
-                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
-                  {studentAttToday.present} present · {studentAttToday.absent} absent
-                </div>
-              </Link>
-            </StaggerItem>
-
-            <StaggerItem>
-              <Link
-                to="/staff?tab=attendance"
-                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
-                      <CalendarClock className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-                    </div>
-                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">
-                      Staff Attendance
-                    </span>
-                  </div>
-                  <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
-                </div>
-                <div className="mt-3 flex items-end justify-between gap-2 sm:gap-3">
-                  <div className="text-xl sm:text-3xl font-bold text-slate-900 font-mono tabular-nums">
-                    {staffAttToday.pct !== null ? (
-                      <AnimatedNumber value={staffAttToday.pct} formatter={(v) => `${v}%`} />
-                    ) : (
-                      'Unmarked'
-                    )}
-                  </div>
-                  <div className="hidden sm:block w-24 pb-0.5 shrink-0">
-                    <MiniSparkBars
-                      values={staffAttSpark}
-                      labels={trendLabels}
-                      barColor="#1E293B"
-                      height={30}
-                    />
-                  </div>
-                </div>
-                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
-                  {staffAttToday.absent} absent · {staffAttToday.late} late
-                </div>
-              </Link>
-            </StaggerItem>
-
-            <StaggerItem>
-              {canSeeFinance ? (
+          ) : (
+            <StaggerGrid className="grid grid-cols-1 min-[460px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3 gap-3 flex-1">
+              <StaggerItem>
                 <Link
-                  to="/fees"
-                  className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
+                  to="/students"
+                  className="group surface-card-interactive rounded-2xl p-4 h-full flex flex-col justify-between"
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-                        <Wallet className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                      <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                        <GraduationCap className="w-4 h-4" />
                       </div>
-                      <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">Fees Collected</span>
+                      <span className="text-[11px] font-semibold text-slate-600 leading-tight truncate">Students</span>
                     </div>
-                    <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </div>
-                  <div className="mt-3 sm:mt-4 text-lg sm:text-[26px] font-bold text-emerald-700 font-mono truncate">
-                    <AnimatedNumber value={feeSummary.collected} formatter={formatINR} />
+                  <div className="mt-3 text-2xl font-bold text-slate-900 font-display tabular-nums tracking-tight">
+                    <AnimatedNumber value={filteredStudents.length} />
                   </div>
-                  <div className="mt-2 space-y-1">
-                    <ProgressMeter percent={feeSummary.ratePct} colorClass="bg-emerald-600" />
-                    <div className="text-[11px] sm:text-xs text-slate-500 tabular-nums truncate">
-                      {feeSummary.ratePct}% of {formatINR(feeSummary.expected)}
-                    </div>
+                  <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
+                    {data.classes.length} classes · {data.sections.length} sections
                   </div>
                 </Link>
-              ) : (
-                <div className="surface-card rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between bg-slate-50/80">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-200/70 text-slate-500 flex items-center justify-center shrink-0">
-                      <Wallet className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-                    </div>
-                    <span className="text-[11px] sm:text-xs font-semibold text-slate-600">Fees Collected</span>
-                  </div>
-                  <div className="mt-3 sm:mt-4 text-xs sm:text-sm font-medium text-slate-500">Restricted</div>
-                  <div className="mt-1 text-[11px] sm:text-xs text-slate-400">Accounts &amp; Principal</div>
-                </div>
-              )}
-            </StaggerItem>
+              </StaggerItem>
 
-            <StaggerItem>
-              {canSeeFinance ? (
+              <StaggerItem>
                 <Link
-                  to="/fees?status=overdue"
-                  className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
+                  to="/staff"
+                  className="group surface-card-interactive rounded-2xl p-4 h-full flex flex-col justify-between"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                        <Users className="w-4 h-4" />
+                      </div>
+                      <span className="text-[11px] font-semibold text-slate-600 leading-tight truncate">Staff Strength</span>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  </div>
+                  <div className="mt-3 text-2xl font-bold text-slate-900 font-display tabular-nums tracking-tight">
+                    <AnimatedNumber value={filteredStaff.length} />
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
+                    {teachingCount} teaching · {nonTeachingCount} support
+                  </div>
+                </Link>
+              </StaggerItem>
+
+              <StaggerItem>
+                <Link
+                  to="/students?tab=attendance"
+                  className="group surface-card-interactive rounded-2xl p-4 h-full flex flex-col justify-between"
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-2 min-w-0">
                       <div
-                        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                          feeSummary.overdueCount > 0 ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-700'
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                          studentAttToday.pct !== null && studentAttToday.pct < minAttThreshold
+                            ? 'bg-red-50 text-red-700'
+                            : 'bg-teal-50 text-teal-700'
                         }`}
                       >
-                        <IndianRupee className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                        <UserCheck className="w-4 h-4" />
                       </div>
-                      <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">Outstanding Fees</span>
+                      <span className="text-[11px] font-semibold text-slate-600 leading-tight truncate">
+                        Student Att.
+                      </span>
                     </div>
-                    <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </div>
-                  <div
-                    className={`mt-3 sm:mt-4 text-lg sm:text-[26px] font-bold font-mono truncate ${
-                      feeSummary.overdueCount > 0 ? 'text-red-700' : 'text-slate-900'
-                    }`}
-                  >
-                    <AnimatedNumber value={feeSummary.outstanding} formatter={formatINR} />
+                  <div className="mt-3 flex items-end justify-between gap-2">
+                    <div
+                      className={`text-2xl font-bold font-display tabular-nums tracking-tight ${
+                        studentAttToday.pct !== null && studentAttToday.pct < minAttThreshold
+                          ? 'text-red-700'
+                          : 'text-slate-900'
+                      }`}
+                    >
+                      {studentAttToday.pct !== null ? (
+                        <AnimatedNumber value={studentAttToday.pct} formatter={(v) => `${v}%`} />
+                      ) : (
+                        '—'
+                      )}
+                    </div>
+                    <div className="hidden min-[460px]:block w-16 pb-0.5 shrink-0">
+                      <MiniSparkBars
+                        values={studentAttSpark}
+                        labels={trendLabels}
+                        barColor="#0D9488"
+                        alertBelow={minAttThreshold}
+                        height={24}
+                      />
+                    </div>
                   </div>
-                  <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
-                    {feeSummary.overdueCount} overdue account{feeSummary.overdueCount === 1 ? '' : 's'}
+                  <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
+                    {studentAttToday.present} present · {studentAttToday.absent} absent
                   </div>
                 </Link>
-              ) : (
-                <div className="surface-card rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between bg-slate-50/80">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-200/70 text-slate-500 flex items-center justify-center shrink-0">
-                      <IndianRupee className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-                    </div>
-                    <span className="text-[11px] sm:text-xs font-semibold text-slate-600">Outstanding Fees</span>
-                  </div>
-                  <div className="mt-3 sm:mt-4 text-xs sm:text-sm font-medium text-slate-500">Restricted</div>
-                  <div className="mt-1 text-[11px] sm:text-xs text-slate-400">Accounts &amp; Principal</div>
-                </div>
-              )}
-            </StaggerItem>
+              </StaggerItem>
 
-            <StaggerItem>
-              <Link
-                to="/students?tab=attention"
-                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                      <Award className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+              <StaggerItem>
+                <Link
+                  to="/staff?tab=attendance"
+                  className="group surface-card-interactive rounded-2xl p-4 h-full flex flex-col justify-between"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
+                        <CalendarClock className="w-4 h-4" />
+                      </div>
+                      <span className="text-[11px] font-semibold text-slate-600 leading-tight truncate">
+                        Staff Att.
+                      </span>
                     </div>
-                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">Academics</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </div>
-                  <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
-                </div>
-                <div className="mt-3 sm:mt-4 text-2xl sm:text-3xl font-bold text-slate-900 font-mono tabular-nums">
-                  {academicOverview.avgPct !== null ? (
-                    <AnimatedNumber value={academicOverview.avgPct} formatter={(v) => `${v}%`} />
-                  ) : (
-                    '—'
-                  )}
-                </div>
-                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
-                  <span className={academicOverview.flaggedCount > 0 ? 'text-amber-700 font-semibold' : ''}>
+                  <div className="mt-3 flex items-end justify-between gap-2">
+                    <div className="text-2xl font-bold text-slate-900 font-display tabular-nums tracking-tight">
+                      {staffAttToday.pct !== null ? (
+                        <AnimatedNumber value={staffAttToday.pct} formatter={(v) => `${v}%`} />
+                      ) : (
+                        '—'
+                      )}
+                    </div>
+                    <div className="hidden min-[460px]:block w-16 pb-0.5 shrink-0">
+                      <MiniSparkBars
+                        values={staffAttSpark}
+                        labels={trendLabels}
+                        barColor="#1E293B"
+                        height={24}
+                      />
+                    </div>
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
+                    {staffAttToday.absent} absent · {staffAttToday.late} late
+                  </div>
+                </Link>
+              </StaggerItem>
+
+              <StaggerItem>
+                {canSeeFinance ? (
+                  <Link
+                    to="/fees"
+                    className="group surface-card-interactive rounded-2xl p-4 h-full flex flex-col justify-between"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                          <Wallet className="w-4 h-4" />
+                        </div>
+                        <span className="text-[11px] font-semibold text-slate-600 leading-tight truncate">Fees Collected</span>
+                      </div>
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    </div>
+                    <div className="mt-3 text-lg sm:text-[19px] font-bold text-emerald-700 font-display tabular-nums tracking-tight leading-tight whitespace-nowrap">
+                      <AnimatedNumber value={feeSummary.collected} formatter={formatINR} />
+                    </div>
+                    <div className="mt-1.5 space-y-1">
+                      <ProgressMeter percent={feeSummary.ratePct} colorClass="bg-emerald-600" />
+                      <div className="text-[11px] text-slate-500 tabular-nums truncate">
+                        {feeSummary.ratePct}% of {formatINR(feeSummary.expected)}
+                      </div>
+                    </div>
+                  </Link>
+                ) : (
+                  <div className="surface-card rounded-2xl p-4 h-full flex flex-col justify-between bg-slate-50/80">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-slate-200/70 text-slate-500 flex items-center justify-center shrink-0">
+                        <Wallet className="w-4 h-4" />
+                      </div>
+                      <span className="text-[11px] font-semibold text-slate-600">Fees Collected</span>
+                    </div>
+                    <div className="mt-3 text-sm font-semibold text-slate-500">Restricted</div>
+                    <div className="mt-1 text-[11px] text-slate-400">Accounts &amp; Principal</div>
+                  </div>
+                )}
+              </StaggerItem>
+
+              <StaggerItem>
+                {canSeeFinance ? (
+                  <Link
+                    to="/fees?status=overdue"
+                    className="group surface-card-interactive rounded-2xl p-4 h-full flex flex-col justify-between"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                            feeSummary.overdueCount > 0 ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          <IndianRupee className="w-4 h-4" />
+                        </div>
+                        <span className="text-[11px] font-semibold text-slate-600 leading-tight truncate">Outstanding</span>
+                      </div>
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    </div>
+                    <div
+                      className={`mt-3 text-lg sm:text-[19px] font-bold font-display tabular-nums tracking-tight leading-tight whitespace-nowrap ${
+                        feeSummary.overdueCount > 0 ? 'text-red-700' : 'text-slate-900'
+                      }`}
+                    >
+                      <AnimatedNumber value={feeSummary.outstanding} formatter={formatINR} />
+                    </div>
+                    <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
+                      {feeSummary.overdueCount} overdue account{feeSummary.overdueCount === 1 ? '' : 's'}
+                    </div>
+                  </Link>
+                ) : (
+                  <div className="surface-card rounded-2xl p-4 h-full flex flex-col justify-between bg-slate-50/80">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-slate-200/70 text-slate-500 flex items-center justify-center shrink-0">
+                        <IndianRupee className="w-4 h-4" />
+                      </div>
+                      <span className="text-[11px] font-semibold text-slate-600">Outstanding</span>
+                    </div>
+                    <div className="mt-3 text-sm font-semibold text-slate-500">Restricted</div>
+                    <div className="mt-1 text-[11px] text-slate-400">Accounts &amp; Principal</div>
+                  </div>
+                )}
+              </StaggerItem>
+            </StaggerGrid>
+          )}
+
+          {/* Compact 3-Metric Operational Pulse Strip (Academics, Leaves, Complaints) */}
+          <div className="surface-card rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80">
+            <Link
+              to="/students?tab=attention"
+              className="group p-3.5 sm:px-4 flex items-center gap-3 hover:bg-slate-50/80 transition-colors min-w-0"
+            >
+              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                <Award className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-semibold text-slate-500 truncate">Academics</div>
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0 mt-0.5">
+                  <span className="text-lg font-bold font-display text-slate-900 tabular-nums leading-tight">
+                    {academicOverview.avgPct !== null ? `${academicOverview.avgPct}%` : '—'}
+                  </span>
+                  <span className={`text-[11px] tabular-nums whitespace-nowrap ${academicOverview.flaggedCount > 0 ? 'text-amber-700 font-semibold' : 'text-slate-500'}`}>
                     {academicOverview.flaggedCount} flagged
                   </span>
-                  <span className="hidden sm:inline"> · {academicOverview.latestExamName}</span>
                 </div>
-              </Link>
-            </StaggerItem>
+              </div>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 shrink-0" />
+            </Link>
 
-            <StaggerItem>
-              <Link
-                to="/staff?tab=leave"
-                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
+            <Link
+              to="/staff?tab=leave"
+              className="group p-3.5 sm:px-4 flex items-center gap-3 hover:bg-slate-50/80 transition-colors min-w-0"
+            >
+              <div
+                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                  pendingLeavesCount > 0 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-700'
+                }`}
               >
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div
-                      className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        pendingLeavesCount > 0 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      <ClipboardList className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-                    </div>
-                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight line-clamp-2 sm:truncate">Pending Leaves</span>
-                  </div>
-                  <ArrowRight className="hidden sm:block w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ClipboardList className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-semibold text-slate-500 truncate">Pending Leaves</div>
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0 mt-0.5">
+                  <span className={`text-lg font-bold font-display tabular-nums leading-tight ${pendingLeavesCount > 0 ? 'text-amber-700' : 'text-slate-900'}`}>
+                    {pendingLeavesCount}
+                  </span>
+                  <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                    {substituteSlotsToday} sub slot{substituteSlotsToday === 1 ? '' : 's'}
+                  </span>
                 </div>
-                <div
-                  className={`mt-3 sm:mt-4 text-2xl sm:text-3xl font-bold font-mono ${
-                    pendingLeavesCount > 0 ? 'text-amber-700' : 'text-slate-900'
-                  }`}
-                >
-                  <AnimatedNumber value={pendingLeavesCount} />
-                </div>
-                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
-                  {substituteSlotsToday} substitute slot{substituteSlotsToday === 1 ? '' : 's'}
-                </div>
-              </Link>
-            </StaggerItem>
+              </div>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 shrink-0" />
+            </Link>
 
-            <StaggerItem className="col-span-2 lg:col-span-1">
-              <Link
-                to="/complaints"
-                className="group surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full flex flex-col justify-between"
+            <Link
+              to="/complaints"
+              className="group p-3.5 sm:px-4 flex items-center gap-3 hover:bg-slate-50/80 transition-colors min-w-0"
+            >
+              <div
+                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                  complaintStats.escalatedCount > 0
+                    ? 'bg-red-50 text-red-700'
+                    : 'bg-sky-50 text-sky-700'
+                }`}
               >
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div
-                      className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        complaintStats.escalatedCount > 0
-                          ? 'bg-red-50 text-red-700'
-                          : 'bg-sky-50 text-sky-700'
-                      }`}
-                    >
-                      <MessageSquareWarning className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-                    </div>
-                    <span className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight truncate">Parent Complaints</span>
-                  </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                <MessageSquareWarning className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-semibold text-slate-500 truncate">Complaints</div>
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0 mt-0.5">
+                  <span className={`text-lg font-bold font-display tabular-nums leading-tight ${complaintStats.escalatedCount > 0 ? 'text-red-700' : 'text-slate-900'}`}>
+                    {complaintStats.unresolvedCount}
+                  </span>
+                  <span className={`text-[11px] tabular-nums whitespace-nowrap ${complaintStats.escalatedCount > 0 ? 'text-red-700 font-semibold' : 'text-slate-500'}`}>
+                    {complaintStats.escalatedCount} escalated
+                  </span>
                 </div>
-                <div
-                  className={`mt-3 sm:mt-4 text-2xl sm:text-3xl font-bold font-mono ${
-                    complaintStats.escalatedCount > 0 ? 'text-red-700' : 'text-slate-900'
-                  }`}
-                >
-                  <AnimatedNumber value={complaintStats.unresolvedCount} />
-                </div>
-                <div className="mt-1 sm:mt-1.5 text-[11px] sm:text-xs text-slate-500 tabular-nums">
-                  {complaintStats.escalatedCount} escalated to Principal Office
-                </div>
-              </Link>
-            </StaggerItem>
-          </StaggerGrid>
-        )}
-      </section>
-
-      {/* Priority Alerts Table (Action-Oriented: What Happened, Who, Action, Status) */}
-      <section className="surface-card rounded-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-4">
-          <div>
-            <h2 className="font-display text-base font-bold text-slate-900">Priority Alerts</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Attendance, leaves, tasks, fees &amp; complaints.
-            </p>
+              </div>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 shrink-0" />
+            </Link>
           </div>
-          <span className="text-xs font-mono font-semibold tabular-nums text-slate-700 shrink-0">
-            {filteredPriorityAlerts.length} active
-          </span>
         </div>
 
-        {filteredPriorityAlerts.length === 0 ? (
-          <div className="p-10 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-3">
-              <CheckCircle2 className="w-6 h-6" />
+        {/* Right: Compact Scrollable Priority Alerts Inbox */}
+        <aside
+          aria-label="Priority Alerts Inbox"
+          className="xl:col-span-5 surface-card rounded-2xl overflow-hidden flex flex-col max-h-[480px] xl:max-h-[495px] 2xl:max-h-[430px]"
+        >
+          {/* Sticky Inbox Header */}
+          <div className="px-4 py-3 border-b border-slate-200/80 bg-white/95 backdrop-blur-xs shrink-0 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="font-display text-sm font-bold text-slate-900 flex items-center gap-2">
+                  Priority Alerts
+                  <span className="font-display tabular-nums text-xs font-semibold text-slate-500">
+                    ({filteredPriorityAlerts.length})
+                  </span>
+                </h2>
+              </div>
+              {visiblePriorityAlerts.length > 3 && (
+                <span className="text-[11px] text-slate-400 font-medium whitespace-nowrap">
+                  Scroll to view all
+                </span>
+              )}
             </div>
-            <p className="text-sm font-semibold text-slate-800">All clear</p>
-            <p className="text-xs text-slate-500 mt-1">
-              No priority alerts for these filters.
-            </p>
+
+            {/* Segmented Severity Filter */}
+            <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 border border-slate-200/70 w-full">
+              {(
+                [
+                  { id: 'all', label: 'All', count: filteredPriorityAlerts.length, activeText: 'text-slate-900' },
+                  { id: 'critical', label: 'Critical', count: criticalAlertCount, activeText: 'text-red-700' },
+                  { id: 'warning', label: 'Warning', count: warningAlertCount, activeText: 'text-amber-700' },
+                ] as const
+              ).map((tab) => {
+                const active = alertSeverityFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAlertSeverityFilter(tab.id)}
+                    className={`flex-1 py-1.5 px-2 text-[11px] font-semibold rounded-[10px] transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                      active
+                        ? `bg-white shadow-xs ${tab.activeText}`
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="font-display tabular-nums opacity-80">{tab.count}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        ) : (
-          <>
-            {/* Desktop Action-Oriented Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="modern-table">
-                <thead>
-                  <tr>
-                    <th>Category &amp; What Happened</th>
-                    <th>Responsible</th>
-                    <th>Action Needed</th>
-                    <th>Status</th>
-                    <th className="text-right">Quick Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredPriorityAlerts.slice(0, 12).map((alert) => {
-                    const isBusy = busyAlertId === alert.id;
-                    const leaveItem = alert.id.startsWith('leave-')
-                      ? leaveMap.get(alert.id.slice('leave-'.length))
-                      : undefined;
-                    const complaintItem = alert.id.startsWith('complaint-')
-                      ? complaintMap.get(alert.id.slice('complaint-'.length))
-                      : undefined;
-                    const studentFlagItem = alert.id.startsWith('student-')
-                      ? flagByStudentMap.get(alert.id.slice('student-'.length))
-                      : undefined;
 
-                    return (
-                      <tr
-                        key={alert.id}
-                        onClick={() => setSelectedAlert(alert)}
-                        className="cursor-pointer"
-                      >
-                        <td>
-                          <div className="flex items-center gap-2 font-semibold text-slate-900">
-                            <div
-                              className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
-                                alert.severity === 'critical'
-                                  ? 'bg-red-50 text-red-600'
-                                  : 'bg-amber-50 text-amber-600'
-                              }`}
-                            >
-                              <AlertTriangle className="w-3.5 h-3.5" />
-                            </div>
-                            <span>{alert.category}</span>
-                          </div>
-                          <div className="text-slate-600 mt-1 leading-snug pl-8">{alert.whatHappened}</div>
-                        </td>
-                        <td className="text-slate-700 whitespace-nowrap font-medium">{alert.responsible}</td>
-                        <td className="text-slate-600">{alert.actionNeeded}</td>
-                        <td className="whitespace-nowrap">
-                          <span
-                            className={`font-semibold ${
-                              alert.severity === 'critical' ? 'text-red-700' : 'text-amber-700'
-                            }`}
-                          >
-                            {alert.statusLabel}
-                          </span>
-                        </td>
-                        <td className="text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {leaveItem && leaveItem.status === 'pending' && isPrincipalOrAdmin && (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => void handleQuickLeaveDecision(leaveItem, 'approved')}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
-                                >
-                                  <Check className="w-3 h-3" /> Approve
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => void handleQuickLeaveDecision(leaveItem, 'rejected')}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
-                                >
-                                  <X className="w-3 h-3" /> Reject
-                                </button>
-                              </>
-                            )}
-                            {complaintItem && complaintItem.status !== 'Resolved' && (
-                              <>
-                                {isPrincipalOrAdmin && complaintItem.status !== 'Escalated' && (
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => void handleQuickComplaintAction(complaintItem, 'escalate')}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
-                                  >
-                                    <AlertOctagon className="w-3 h-3" /> Escalate
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => void handleQuickComplaintAction(complaintItem, 'resolve')}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
-                                >
-                                  <Check className="w-3 h-3" /> Resolve
-                                </button>
-                              </>
-                            )}
-                            {studentFlagItem && canRecordAcademics && (
-                              <button
-                                type="button"
-                                onClick={() => openQuickFollowUp(studentFlagItem)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg transition-colors cursor-pointer"
-                              >
-                                <ClipboardList className="w-3 h-3" />
-                                {studentFlagItem.activeFollowUp ? 'Update' : 'Assign'}
-                              </button>
-                            )}
-                            <Link
-                              to={alert.linkPath}
-                              className="inline-flex items-center gap-1 px-2 py-1 font-semibold text-teal-700 hover:text-teal-900"
-                            >
-                              Open <ArrowRight className="w-3 h-3" />
-                            </Link>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+          {/* Scrollable Alert Cards List */}
+          {visiblePriorityAlerts.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-2.5">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-semibold text-slate-800">All clear</p>
+              <p className="text-xs text-slate-500 mt-0.5 max-w-[240px]">
+                {alertSeverityFilter === 'all'
+                  ? 'No priority alerts match the active filters.'
+                  : `No ${alertSeverityFilter} alerts right now.`}
+              </p>
             </div>
-
-            {/* Mobile-Friendly Priority Alert Cards */}
-            <div className="md:hidden divide-y divide-slate-200/80">
-              {filteredPriorityAlerts.slice(0, 12).map((alert) => {
+          ) : (
+            <div className="flex-1 overflow-y-auto clean-scroll divide-y divide-slate-200/75">
+              {visiblePriorityAlerts.map((alert) => {
                 const isBusy = busyAlertId === alert.id;
                 const leaveItem = alert.id.startsWith('leave-')
                   ? leaveMap.get(alert.id.slice('leave-'.length))
@@ -1713,47 +1386,54 @@ export const DashboardPage: React.FC = () => {
                   <div
                     key={alert.id}
                     onClick={() => setSelectedAlert(alert)}
-                    className="p-4 space-y-2.5 text-xs hover:bg-teal-50/40 transition-colors cursor-pointer"
+                    className="px-4 py-3 hover:bg-slate-50/90 transition-colors cursor-pointer space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 min-w-0">
                         <AlertTriangle
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            alert.severity === 'critical' ? 'text-red-600' : 'text-amber-600'
+                            alert.severity === 'critical' ? 'text-red-600' : 'text-amber-500'
                           }`}
                         />
-                        {alert.category}
+                        <span className="truncate">{alert.category}</span>
                       </span>
                       <span
-                        className={`font-semibold ${
+                        className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
                           alert.severity === 'critical' ? 'text-red-700' : 'text-amber-700'
                         }`}
                       >
                         {alert.statusLabel}
                       </span>
                     </div>
-                    <p className="text-slate-800 leading-snug">{alert.whatHappened}</p>
-                    <div className="text-slate-500">
-                      Owner: <strong className="text-slate-700">{alert.responsible}</strong> · {alert.actionNeeded}
+
+                    <p className="text-[12.5px] font-medium text-slate-900 leading-snug">
+                      {alert.whatHappened}
+                    </p>
+
+                    <div className="text-[11px] text-slate-500 leading-snug">
+                      <span className="font-medium text-slate-700">{alert.responsible}</span>
+                      <span className="mx-1.5 text-slate-300">·</span>
+                      <span>{alert.actionNeeded}</span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
                       {leaveItem && leaveItem.status === 'pending' && isPrincipalOrAdmin && (
                         <>
                           <button
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleQuickLeaveDecision(leaveItem, 'approved')}
-                            className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
                           >
-                            <Check className="w-3.5 h-3.5" /> Approve
+                            <Check className="w-3 h-3" /> Approve
                           </button>
                           <button
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleQuickLeaveDecision(leaveItem, 'rejected')}
-                            className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 disabled:opacity-50 rounded-lg"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
                           >
-                            <X className="w-3.5 h-3.5" /> Reject
+                            <X className="w-3 h-3" /> Reject
                           </button>
                         </>
                       )}
@@ -1764,18 +1444,18 @@ export const DashboardPage: React.FC = () => {
                               type="button"
                               disabled={isBusy}
                               onClick={() => void handleQuickComplaintAction(complaintItem, 'escalate')}
-                              className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
                             >
-                              <AlertOctagon className="w-3.5 h-3.5" /> Escalate
+                              <AlertOctagon className="w-3 h-3" /> Escalate
                             </button>
                           )}
                           <button
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleQuickComplaintAction(complaintItem, 'resolve')}
-                            className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
                           >
-                            <Check className="w-3.5 h-3.5" /> Resolve
+                            <Check className="w-3 h-3" /> Resolve
                           </button>
                         </>
                       )}
@@ -1783,15 +1463,15 @@ export const DashboardPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => openQuickFollowUp(studentFlagItem)}
-                          className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg transition-colors cursor-pointer"
                         >
-                          <ClipboardList className="w-3.5 h-3.5" />
-                          {studentFlagItem.activeFollowUp ? 'Update Follow-Up' : 'Assign Follow-Up'}
+                          <ClipboardList className="w-3 h-3" />
+                          {studentFlagItem.activeFollowUp ? 'Update' : 'Assign'}
                         </button>
                       )}
                       <Link
                         to={alert.linkPath}
-                        className="ml-auto min-h-[38px] inline-flex items-center gap-1 px-2 font-semibold text-teal-700 hover:text-teal-900"
+                        className="ml-auto inline-flex items-center gap-1 px-1.5 py-1 text-[11px] font-semibold text-teal-700 hover:text-teal-900"
                       >
                         Open <ArrowRight className="w-3 h-3" />
                       </Link>
@@ -1800,61 +1480,292 @@ export const DashboardPage: React.FC = () => {
                 );
               })}
             </div>
-          </>
-        )}
+          )}
+
+          {/* Subtle Sticky Inbox Footer */}
+          {filteredPriorityAlerts.length > 0 && (
+            <div className="px-4 py-2 border-t border-slate-200/75 bg-slate-50/75 text-[11px] text-slate-500 flex items-center justify-between gap-2 shrink-0">
+              <span className="tabular-nums">
+                Showing <strong className="font-semibold text-slate-700">{visiblePriorityAlerts.length}</strong> of {filteredPriorityAlerts.length}
+              </span>
+              <span className="truncate">Click any alert for details</span>
+            </div>
+          )}
+        </aside>
       </section>
 
-      {/* Daily / Weekly Operational Summary */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="surface-card rounded-2xl p-5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-              <TrendingUp className="w-4 h-4" />
+      {/* Server-Side AI Suggestions (Aggregated Metrics Only — Zero Student PII) */}
+      <DashboardAiSuggestions
+        canSeeFinance={canSeeFinance}
+        isEmptySchool={isEmptySchool}
+        metrics={{
+          schoolName: activeSchool?.name || 'School Workspace',
+          academicSession: activeSchool?.academicSession || 'Current Session',
+          selectedDate,
+          totalStudents: filteredStudents.length,
+          totalClasses: data.classes.length,
+          totalStaff: filteredStaff.length,
+          teachingStaff: teachingCount,
+          nonTeachingStaff: nonTeachingCount,
+          studentAttendancePct: studentAttToday.pct,
+          prevStudentAttendancePct: prevDateAttPct,
+          studentAbsentCount: studentAttToday.absent,
+          staffAttendancePct: staffAttToday.pct,
+          staffLateCount: staffAttToday.late,
+          staffAbsentCount: staffAttToday.absent,
+          minAttendanceThresholdPct: minAttThreshold,
+          feeCollectionRatePct: canSeeFinance ? (feeSummary.expected > 0 ? feeSummary.ratePct : null) : null,
+          feesCollectedINR: canSeeFinance ? Math.round(feeSummary.collected) : null,
+          feesOutstandingINR: canSeeFinance ? Math.round(feeSummary.outstanding) : null,
+          overdueFeeAccounts: canSeeFinance ? feeSummary.overdueCount : null,
+          latestExamName: academicOverview.latestExamName,
+          academicAvgPct: academicOverview.avgPct,
+          flaggedStudentsCount: academicOverview.flaggedCount,
+          unreviewedFlagsCount: filteredStudentFlags.filter((f) => !f.activeFollowUp).length,
+          pendingLeavesCount,
+          substituteSlotsToday,
+          overdueTasksCount,
+          unresolvedComplaintsCount: complaintStats.unresolvedCount,
+          escalatedComplaintsCount: complaintStats.escalatedCount,
+          weakSubjects: [...subjectPerfChartData]
+            .sort((a, b) => a.Average - b.Average)
+            .slice(0, 4)
+            .map((s) => ({ subject: s.subject, avgPct: s.Average })),
+        }}
+      />
+
+      {/* Role-Tailored Action Queue Strip */}
+      {!isEmptySchool && isPrincipalOrAdmin && (pendingLeavesQueue.length > 0 || escalatedComplaintsQueue.length > 0) && (
+        <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-sm font-bold text-slate-900">Quick Approvals &amp; Escalations</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                One-tap decisions synced live.
+              </p>
             </div>
-            <h3 className="font-display text-sm font-bold text-slate-900">What Has Improved</h3>
+            <Link to="/staff?tab=leave" className="text-xs font-semibold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1">
+              All Leave Requests ({pendingLeavesCount}) <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
-          <ul className="mt-3.5 space-y-2.5 text-xs text-slate-700 leading-relaxed">
-            {summary.improved.map((item, i) => (
-              <li key={i} className="flex items-start gap-2">
-                <span className="text-emerald-600 font-bold mt-px" aria-hidden="true">·</span>
-                <span>{item}</span>
-              </li>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {pendingLeavesQueue.map((lr) => {
+              const busy = busyAlertId === `leave-${lr.id}`;
+              return (
+                <div
+                  key={lr.id}
+                  className="surface-card-interactive p-3.5 rounded-xl bg-slate-50/60 flex flex-col justify-between gap-2.5"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                          <CalendarClock className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-900 truncate">{lr.staffName}</div>
+                          <div className="text-[11px] text-slate-500">{lr.department}</div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-xs text-slate-700 mt-2 font-medium">
+                      {lr.leaveType} Leave · {formatDisplayDate(lr.startDate)} – {formatDisplayDate(lr.endDate)}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">{lr.reason}</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleQuickLeaveDecision(lr, 'approved')}
+                      className="flex-1 min-h-[42px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-xl sm:rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleQuickLeaveDecision(lr, 'rejected')}
+                      className="flex-1 min-h-[42px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 disabled:opacity-50 rounded-xl sm:rounded-lg transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" /> Reject
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            {escalatedComplaintsQueue.map((c) => (
+              <Link
+                key={c.id}
+                to={`/complaints?ticket=${c.id}`}
+                className="group p-3.5 rounded-xl border border-red-200/80 bg-red-50/40 hover:bg-red-50/80 hover:border-red-300 transition-all flex flex-col justify-between gap-2"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-red-800 inline-flex items-center gap-1.5">
+                      <AlertOctagon className="w-3.5 h-3.5" /> Escalated · {c.ticketNumber}
+                    </span>
+                    <span className="text-[11px] font-display tabular-nums text-red-700">Due {formatDisplayDate(c.responseDeadline)}</span>
+                  </div>
+                  <div className="text-xs font-semibold text-slate-900 mt-1.5 line-clamp-1">{c.subject}</div>
+                  <div className="text-[11px] text-slate-600 mt-0.5">
+                    {c.parentName} ({c.studentName}) · {c.assignedDepartment}
+                  </div>
+                </div>
+                <div className="text-xs font-semibold text-red-800 inline-flex items-center gap-1">
+                  Review Escalation <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                </div>
+              </Link>
             ))}
-          </ul>
-        </div>
-        <div className="surface-card rounded-2xl p-5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-              <Clock3 className="w-4 h-4" />
-            </div>
-            <h3 className="font-display text-sm font-bold text-slate-900">What Is Pending</h3>
           </div>
-          <ul className="mt-3.5 space-y-2.5 text-xs text-slate-700 leading-relaxed">
-            {summary.pending.map((item, i) => (
-              <li key={i} className="flex items-start gap-2">
-                <span className="text-amber-600 font-bold mt-px" aria-hidden="true">·</span>
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="surface-card rounded-2xl p-5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center shrink-0">
-              <Scale className="w-4 h-4" />
-            </div>
-            <h3 className="font-display text-sm font-bold text-slate-900">Requires Principal&apos;s Decision</h3>
+        </section>
+      )}
+
+      {!isEmptySchool && isTeacher && (
+        <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-3">
+          <div>
+            <h2 className="font-display text-sm font-bold text-slate-900">My Daily Teaching Queue</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Direct shortcuts for attendance roll call, student follow-ups, academic tasks, and parent queries.
+            </p>
           </div>
-          <ul className="mt-3.5 space-y-2.5 text-xs text-slate-700 leading-relaxed">
-            {summary.decisionsRequired.map((item, i) => (
-              <li key={i} className="flex items-start gap-2">
-                <span className="text-red-600 font-bold mt-px" aria-hidden="true">·</span>
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <Link
+              to="/students?tab=attendance"
+              className="group surface-card-interactive p-3.5 rounded-xl bg-slate-50/60"
+            >
+              <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center mb-2">
+                <UserCheck className="w-4 h-4" />
+              </div>
+              <div className="text-xs font-medium text-slate-600">Today&apos;s Student Roll</div>
+              <div className="mt-1 text-lg font-bold font-display text-slate-900 tabular-nums">
+                {studentAttToday.pct !== null ? `${studentAttToday.pct}% marked` : 'Mark Roll'}
+              </div>
+              <div className="mt-1 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
+                Open Attendance <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </Link>
+            <Link
+              to="/students?tab=attention"
+              className="group surface-card-interactive p-3.5 rounded-xl bg-slate-50/60"
+            >
+              <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center mb-2">
+                <ShieldAlert className="w-4 h-4" />
+              </div>
+              <div className="text-xs font-medium text-slate-600">Student Support Follow-Ups</div>
+              <div className="mt-1 text-lg font-bold font-display text-amber-700 tabular-nums">
+                {teacherQueueMetrics.openFollowUps} open
+              </div>
+              <div className="mt-1 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
+                Review Flagged Students <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </Link>
+            <Link
+              to="/staff?tab=tasks"
+              className="group surface-card-interactive p-3.5 rounded-xl bg-slate-50/60"
+            >
+              <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center mb-2">
+                <ClipboardList className="w-4 h-4" />
+              </div>
+              <div className="text-xs font-medium text-slate-600">Academic Responsibilities</div>
+              <div className="mt-1 text-lg font-bold font-display text-slate-900 tabular-nums">
+                {teacherQueueMetrics.activeTasks} pending
+              </div>
+              <div className="mt-1 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
+                Update Tasks <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </Link>
+            <Link
+              to="/complaints"
+              className="group surface-card-interactive p-3.5 rounded-xl bg-slate-50/60"
+            >
+              <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center mb-2">
+                <MessageSquareWarning className="w-4 h-4" />
+              </div>
+              <div className="text-xs font-medium text-slate-600">Unresolved Parent Queries</div>
+              <div className="mt-1 text-lg font-bold font-display text-slate-900 tabular-nums">
+                {teacherQueueMetrics.openQueries} active
+              </div>
+              <div className="mt-1 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
+                View Tickets <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {!isEmptySchool && isAccountsStaff && (
+        <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-3">
+          <div>
+            <h2 className="font-display text-sm font-bold text-slate-900">Today&apos;s Fee Collection Desk</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Priority fee follow-ups, overdue dues, missing session ledgers, and fee-related parent queries.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <Link
+              to="/fees?status=overdue"
+              className="group p-3.5 rounded-xl border border-red-200/80 hover:border-red-300 bg-red-50/40 transition-all"
+            >
+              <div className="w-8 h-8 rounded-lg bg-red-100 text-red-700 flex items-center justify-center mb-2">
+                <IndianRupee className="w-4 h-4" />
+              </div>
+              <div className="text-xs font-medium text-red-800">Overdue Fee Accounts</div>
+              <div className="mt-1 text-lg font-bold font-display text-red-700 tabular-nums">
+                {accountsQueueMetrics.overdueCount} · {formatINR(accountsQueueMetrics.overdueAmount)}
+              </div>
+              <div className="mt-1 text-xs text-red-800 font-semibold inline-flex items-center gap-1">
+                Send Notices / Record Pay <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </Link>
+            <Link
+              to="/fees?status=pending"
+              className="group surface-card-interactive p-3.5 rounded-xl bg-slate-50/60"
+            >
+              <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center mb-2">
+                <Clock3 className="w-4 h-4" />
+              </div>
+              <div className="text-xs font-medium text-slate-600">Awaiting First Reminder</div>
+              <div className="mt-1 text-lg font-bold font-display text-amber-700 tabular-nums">
+                {accountsQueueMetrics.awaitingReminder} accounts
+              </div>
+              <div className="mt-1 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
+                Open Follow-Up List <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </Link>
+            <Link
+              to="/fees"
+              className="group surface-card-interactive p-3.5 rounded-xl bg-slate-50/60"
+            >
+              <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center mb-2">
+                <Users className="w-4 h-4" />
+              </div>
+              <div className="text-xs font-medium text-slate-600">Students Without Ledger</div>
+              <div className="mt-1 text-lg font-bold font-display text-slate-900 tabular-nums">
+                {accountsQueueMetrics.missingLedgers} active
+              </div>
+              <div className="mt-1 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
+                Bulk Generate Ledgers <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </Link>
+            <Link
+              to="/complaints"
+              className="group surface-card-interactive p-3.5 rounded-xl bg-slate-50/60"
+            >
+              <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center mb-2">
+                <MessageSquareWarning className="w-4 h-4" />
+              </div>
+              <div className="text-xs font-medium text-slate-600">Accounts &amp; Fee Queries</div>
+              <div className="mt-1 text-lg font-bold font-display text-slate-900 tabular-nums">
+                {accountsQueueMetrics.feeQueries} open
+              </div>
+              <div className="mt-1 text-xs text-teal-700 font-semibold inline-flex items-center gap-1">
+                Respond to Parents <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </Link>
+          </div>
+        </section>
+      )}
 
       {/* Actionable Operational Charts */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -2059,6 +1970,58 @@ export const DashboardPage: React.FC = () => {
         </section>
       )}
 
+      {/* Daily / Weekly Operational Snapshot Strip */}
+      <section className="surface-card rounded-2xl overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200/80">
+        <div className="p-4 sm:p-5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <TrendingUp className="w-3.5 h-3.5" />
+            </div>
+            <h3 className="font-display text-xs sm:text-[13px] font-bold text-slate-900">What Has Improved</h3>
+          </div>
+          <ul className="mt-3 space-y-2 text-xs text-slate-600 leading-relaxed">
+            {summary.improved.map((item, i) => (
+              <li key={i} className="flex items-start gap-2">
+                <span className="text-emerald-600 font-bold mt-px" aria-hidden="true">·</span>
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="p-4 sm:p-5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+              <Clock3 className="w-3.5 h-3.5" />
+            </div>
+            <h3 className="font-display text-xs sm:text-[13px] font-bold text-slate-900">What Is Pending</h3>
+          </div>
+          <ul className="mt-3 space-y-2 text-xs text-slate-600 leading-relaxed">
+            {summary.pending.map((item, i) => (
+              <li key={i} className="flex items-start gap-2">
+                <span className="text-amber-600 font-bold mt-px" aria-hidden="true">·</span>
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="p-4 sm:p-5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-800 flex items-center justify-center shrink-0">
+              <Scale className="w-3.5 h-3.5" />
+            </div>
+            <h3 className="font-display text-xs sm:text-[13px] font-bold text-slate-900">Requires Principal&apos;s Decision</h3>
+          </div>
+          <ul className="mt-3 space-y-2 text-xs text-slate-600 leading-relaxed">
+            {summary.decisionsRequired.map((item, i) => (
+              <li key={i} className="flex items-start gap-2">
+                <span className="text-red-600 font-bold mt-px" aria-hidden="true">·</span>
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
       {/* Modal: Quick Assign Student Follow-Up directly from Dashboard */}
       <Modal
         open={Boolean(quickFollowUpFlag)}
@@ -2119,7 +2082,7 @@ export const DashboardPage: React.FC = () => {
               type="date"
               value={quickFollowUpForm.dueDate}
               onChange={(e) => setQuickFollowUpForm({ ...quickFollowUpForm, dueDate: e.target.value })}
-              className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+              className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
             />
           </div>
           <div>
@@ -2174,10 +2137,10 @@ export const DashboardPage: React.FC = () => {
         badge={
           selectedAlert ? (
             <span
-              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+              className={`text-xs font-semibold ${
                 selectedAlert.severity === 'critical'
-                  ? 'bg-red-100 text-red-700'
-                  : 'bg-amber-100 text-amber-800'
+                  ? 'text-red-700'
+                  : 'text-amber-700'
               }`}
             >
               {selectedAlert.statusLabel}
@@ -2271,7 +2234,7 @@ export const DashboardPage: React.FC = () => {
         {selectedAlert && (
           <div className="space-y-4 text-xs">
             <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="text-xs font-semibold text-slate-500">
                 What Happened
               </div>
               <p className="text-sm font-medium text-slate-900 leading-relaxed">

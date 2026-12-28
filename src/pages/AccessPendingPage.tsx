@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  Building2,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -30,7 +31,14 @@ const ROLE_OPTIONS = [
 ] as const;
 
 export const AccessPendingPage: React.FC = () => {
-  const { firebaseUser, gateState, logout, refreshProfile, resendVerificationEmail } = useAuth();
+  const {
+    firebaseUser,
+    gateState,
+    logout,
+    refreshProfile,
+    resendVerificationEmail,
+    switchToCreateNewSchool,
+  } = useAuth();
   const [checking, setChecking] = useState(false);
   const [resending, setResending] = useState(false);
   const [verifyMessage, setVerifyMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -241,7 +249,7 @@ export const AccessPendingPage: React.FC = () => {
             </div>
             <p className="text-amber-900 leading-relaxed">
               We sent a verification link to{' '}
-              <span className="font-mono font-semibold">{firebaseUser.email}</span>. Click that link,
+              <span className="font-display tabular-nums font-semibold">{firebaseUser.email}</span>. Click that link,
               then press <strong>I&apos;ve Verified My Email</strong> below.
             </p>
             {verifyMessage && (
@@ -497,7 +505,7 @@ export const AccessPendingPage: React.FC = () => {
                 1. Ask your School Administrator to assign your role under{' '}
                 <strong>School &amp; Settings &rarr; Users &amp; Role Permissions</strong>{' '}
                 (Principal, Teacher, or Accounts Staff) for{' '}
-                <span className="font-mono text-slate-900">{firebaseUser?.email}</span>.
+                <span className="font-display tabular-nums text-slate-900">{firebaseUser?.email}</span>.
               </p>
               <p>
                 2. Click <strong>Check Access Again</strong> below once your email has been
@@ -527,6 +535,18 @@ export const AccessPendingPage: React.FC = () => {
             >
               <LogOut className="w-4 h-4" />
               Sign Out
+            </button>
+          </div>
+        )}
+        {firebaseUser?.emailVerified && !isDisabled && (
+          <div className="mt-5 pt-4 border-t border-slate-100 text-center">
+            <button
+              type="button"
+              onClick={switchToCreateNewSchool}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 hover:text-teal-900 transition-colors cursor-pointer"
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              Create your own separate school workspace instead
             </button>
           </div>
         )}

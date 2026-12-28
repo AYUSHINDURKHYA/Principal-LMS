@@ -144,7 +144,7 @@ export function AnimatedTabs<T extends string>({
             <span className="relative z-10">{tab.label}</span>
             {typeof tab.badge === 'number' && tab.badge > 0 && (
               <span
-                className={`relative z-10 ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-mono leading-none tabular-nums ${
+                className={`relative z-10 ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-display leading-none tabular-nums ${
                   isActive
                     ? variant === 'white'
                       ? 'bg-teal-50 text-teal-800'
@@ -282,7 +282,7 @@ export const RadialGauge: React.FC<{
           />
         </svg>
         <div
-          className={`absolute inset-0 flex items-center justify-center font-mono text-xs font-semibold tabular-nums ${
+          className={`absolute inset-0 flex items-center justify-center font-display text-xs font-semibold tabular-nums ${
             dark ? 'text-white' : 'text-slate-900'
           }`}
         >
@@ -405,7 +405,7 @@ export const ModernChartTooltip: React.FC<{
                 />
                 {name}
               </span>
-              <span className="font-mono font-semibold tabular-nums text-white">
+              <span className="font-display font-semibold tabular-nums text-white">
                 {valueFormatter ? valueFormatter(rawVal, name) : rawVal}
               </span>
             </div>
@@ -451,7 +451,7 @@ export const DashboardSkeleton: React.FC = () => (
     </div>
 
     {/* KPI row skeleton */}
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className="grid grid-cols-1 min-[460px]:grid-cols-2 xl:grid-cols-4 gap-4">
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="surface-card rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between">
@@ -497,15 +497,15 @@ export const ModuleSkeleton: React.FC<{ cards?: number; rows?: number }> = ({
 }) => {
   const gridColsClass =
     cards >= 5
-      ? 'lg:grid-cols-5'
+      ? 'xl:grid-cols-4 2xl:grid-cols-5'
       : cards === 3
       ? 'lg:grid-cols-3'
       : cards === 2
       ? 'lg:grid-cols-2'
-      : 'lg:grid-cols-4';
+      : 'xl:grid-cols-4';
   return (
     <div className="space-y-5" aria-busy="true" aria-label="Loading module data">
-      <div className={`grid grid-cols-2 ${gridColsClass} gap-4`}>
+      <div className={`grid grid-cols-1 min-[480px]:grid-cols-2 ${gridColsClass} gap-4`}>
         {Array.from({ length: cards }).map((_, i) => (
         <div key={i} className="surface-card rounded-2xl p-4 space-y-3">
           <SkeletonBlock className="h-3 w-24" />

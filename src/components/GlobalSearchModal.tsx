@@ -5,6 +5,7 @@ import {
   ArrowRight,
   GraduationCap,
   IndianRupee,
+  LayoutDashboard,
   MessageSquareWarning,
   Search,
   Users,
@@ -14,16 +15,82 @@ import { useAuth } from '../context/AuthContext';
 import { useSchoolData } from '../context/SchoolDataContext';
 import { getEffectiveFeeStatus, getFeeBalance } from '../utils/analytics';
 import { formatINR, todayISO } from '../utils/formatters';
-import { EASE_SETTLE } from './ui/VisualKit';
+import type { UserRole } from '../types/models';
 
 interface SearchResultItem {
   id: string;
-  category: 'Student' | 'Staff' | 'Complaint' | 'Fee Account';
+  category: 'Page' | 'Student' | 'Staff' | 'Complaint' | 'Fee Account';
   title: string;
   subtitle: string;
   meta?: string;
   path: string;
 }
+
+const QUICK_PAGES: Array<{
+  id: string;
+  title: string;
+  subtitle: string;
+  keywords: string;
+  path: string;
+  roles: UserRole[];
+}> = [
+  {
+    id: 'page-dashboard',
+    title: 'Principal Dashboard',
+    subtitle: 'KPIs, AI suggestions & priority alerts',
+    keywords: 'home overview dashboard kpi alerts ai suggestions',
+    path: '/dashboard',
+    roles: ['school_admin', 'principal', 'teacher', 'accounts_staff'],
+  },
+  {
+    id: 'page-staff',
+    title: 'Staff & Teachers',
+    subtitle: 'Directory, attendance, leaves & substitutes',
+    keywords: 'staff teachers leave attendance substitute tasks',
+    path: '/staff',
+    roles: ['school_admin', 'principal', 'teacher'],
+  },
+  {
+    id: 'page-students',
+    title: 'Students & Academics',
+    subtitle: 'Directory, attendance, exams & early flags',
+    keywords: 'students academics attendance exams marks flagged',
+    path: '/students',
+    roles: ['school_admin', 'principal', 'teacher'],
+  },
+  {
+    id: 'page-complaints',
+    title: 'Parent Complaints',
+    subtitle: 'Tickets, response deadlines & escalations',
+    keywords: 'complaints queries tickets parent escalations',
+    path: '/complaints',
+    roles: ['school_admin', 'principal', 'teacher', 'accounts_staff'],
+  },
+  {
+    id: 'page-fees',
+    title: 'Fees & Finance',
+    subtitle: 'INR ledgers, structures & receipts',
+    keywords: 'fees finance inr ledger receipts overdue dues',
+    path: '/fees',
+    roles: ['school_admin', 'principal', 'accounts_staff'],
+  },
+  {
+    id: 'page-campus',
+    title: '3D Campus',
+    subtitle: 'Interactive campus view',
+    keywords: '3d campus map view building',
+    path: '/campus-3d',
+    roles: ['school_admin', 'principal', 'teacher', 'accounts_staff'],
+  },
+  {
+    id: 'page-settings',
+    title: 'School Settings',
+    subtitle: 'Profile, thresholds, users & webhook logs',
+    keywords: 'settings admin users invites webhook automation audit',
+    path: '/settings',
+    roles: ['school_admin', 'principal'],
+  },
+];
 
 interface GlobalSearchModalProps {
   open: boolean;
@@ -65,6 +132,23 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
 
     const items: SearchResultItem[] = [];
     const today = todayISO();
+
+    // 0. Navigation Pages
+    if (appUser) {
+      for (const page of QUICK_PAGES) {
+        if (!page.roles.includes(appUser.role)) continue;
+        const hay = `${page.title} ${page.subtitle} ${page.keywords}`.toLowerCase();
+        if (hay.includes(q)) {
+          items.push({
+            id: page.id,
+            category: 'Page',
+            title: page.title,
+            subtitle: page.subtitle,
+            path: page.path,
+          });
+        }
+      }
+    }
 
     // 1. Students
     if (canSeeAcademics) {
@@ -182,6 +266,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
 
   const categoryIcon = (cat: SearchResultItem['category']) => {
     switch (cat) {
+      case 'Page':
+        return <LayoutDashboard className="w-4 h-4 text-teal-700" />;
       case 'Student':
         return <GraduationCap className="w-4 h-4 text-teal-700" />;
       case 'Staff':
@@ -202,7 +288,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/50 backdrop-blur-xs p-4 pt-[11vh]"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/50 backdrop-blur-xs p-3.5 sm:p-4 pt-[7vh] sm:pt-[11vh]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
@@ -228,19 +314,27 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
                 type="text"
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
-                placeholder="Search students, staff, tickets, or receipts..."
-                className="flex-1 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none bg-transparent"
+                placeholder="Search pages, students, staff, tickets, or receipts..."
+                className="flex-1 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none bg-transparent min-w-0"
               />
               {queryText && (
                 <button
                   type="button"
                   onClick={() => setQueryText('')}
-                  className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 sm:p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                   aria-label="Clear search"
                 >
                   <X className="w-4 h-4" />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="sm:hidden inline-flex items-center justify-center min-w-[36px] min-h-[36px] text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                aria-label="Close search"
+              >
+                <X className="w-4 h-4" />
+              </button>
               <kbd className="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono text-slate-500 bg-slate-100/80 border border-slate-200 rounded-md">
                 ESC
               </kbd>
@@ -352,9 +446,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
               )}
             </div>
 
-            <div className="px-4 py-2.5 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-between text-[11px] text-slate-500">
+            <div className="px-4 py-2.5 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-between gap-2 text-[11px] text-slate-500">
               <span>Use ↑ ↓ to navigate · Enter to open</span>
-              <span>Live workspace index</span>
+              <span className="hidden sm:inline">⌘B toggles sidebar</span>
             </div>
           </motion.div>
         </motion.div>

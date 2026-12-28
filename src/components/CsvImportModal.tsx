@@ -192,7 +192,7 @@ export function CsvImportModal<T>({
                 <tbody>
                   {validated.slice(0, 50).map((item) => (
                     <tr key={item.rowIndex} className={item.error ? 'bg-red-50/50' : ''}>
-                      <td className="font-mono text-slate-400">#{item.rowIndex}</td>
+                      <td className="font-display tabular-nums text-slate-400">#{item.rowIndex}</td>
                       {previewColumns.map((col) => (
                         <td key={col.key} className="text-slate-800 max-w-[160px] truncate">
                           {item.display[col.key] || '—'}

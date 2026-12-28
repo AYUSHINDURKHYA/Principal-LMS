@@ -20,6 +20,8 @@
     background-color: #EEF3F8;
     scroll-behavior: smooth;
     overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
@@ -32,6 +34,7 @@
     background-attachment: scroll;
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
+    line-height: 1.5;
   }
 
   @media (min-width: 1024px) {
@@ -43,11 +46,21 @@
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
   }
 
   .tabular-nums {
-    font-variant-numeric: tabular-nums;
+    font-family: var(--font-display);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+  }
+
+  .overflow-x-auto > table {
+    min-width: 680px;
+  }
+
+  table thead th {
+    white-space: nowrap;
   }
 }
 
@@ -142,11 +155,11 @@
 
 .modern-table thead th {
   padding: 0.75rem 1rem;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.015em;
   color: #475569;
+  white-space: nowrap;
 }
 
 .modern-table tbody tr {
@@ -163,8 +176,9 @@
 }
 
 .modern-table tbody td {
-  padding: 0.8rem 1rem;
-  font-size: 0.75rem;
+  padding: 0.85rem 1rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
 }
 
 /* Subtle scrollbars for sidebars and drawers */

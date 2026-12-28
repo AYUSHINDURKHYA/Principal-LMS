@@ -10,7 +10,7 @@ import {
   updateProfile,
   type User as FirebaseUser,
 } from 'firebase/auth';
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import {
   auth,
   BOOTSTRAP_ADMIN_EMAIL,
@@ -20,7 +20,12 @@ import {
   OperationType,
 } from '../firebase/config';
 import { createSchoolRecord, getSchoolById } from '../services/firestoreService';
-import { getDemoSchoolId, seedDemoSchoolWorkspace } from '../services/demoSeedService';
+import {
+  getDemoSchoolId,
+  seedDemoSchoolWorkspace,
+  type DemoSeedProgressCallback,
+  type DemoSeedSummary,
+} from '../services/demoSeedService';
 import {
   clearPendingSignupDraft,
   readPendingSignupDraft,
@@ -64,10 +69,12 @@ interface AuthContextValue {
     academicSession: string;
     address: string;
     phone: string;
-    alsoSeedDemo: boolean;
+    seedStarterStructure: boolean;
   }) => Promise<void>;
-  switchWorkspace: (mode: 'operational' | 'demo') => Promise<void>;
-  initializeOrResetDemo: () => Promise<void>;
+  switchToJoinExistingSchool: () => void;
+  switchToCreateNewSchool: () => void;
+  switchWorkspace: (mode: 'operational' | 'demo', onProgress?: DemoSeedProgressCallback) => Promise<void>;
+  initializeOrResetDemo: (onProgress?: DemoSeedProgressCallback) => Promise<DemoSeedSummary | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -237,54 +244,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // No invite accessible -> continue to bootstrap check or pending self-registration
         }
 
-        // 3. If not invited and not the bootstrap admin, create an unprivileged pending_approval profile ONCE
-        //    so server-side Cloud Functions (onDocumentCreated users/{uid}) execute automatically.
-        if (!profile && emailLower !== BOOTSTRAP_ADMIN_EMAIL) {
-          const pendingProfile: Omit<AppUser, 'createdAt' | 'updatedAt'> = {
-            uid: fbUser.uid,
-            email: emailLower,
-            displayName: latestName,
-            photoURL: latestPhoto,
-            schoolId: 'unassigned',
-            schoolName: '',
-            registrationMethod,
-            role: 'pending',
-            status: 'pending_approval',
-            assignedClassIds: [],
-          };
-          await setDoc(userRef, {
-            ...pendingProfile,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          // If the user filled out the Sign Up tab on the login screen, send their complete
-          // details to Make.com immediately; otherwise AccessPendingPage collects them.
-          const draft = readPendingSignupDraft();
-          if (draft?.fullName && draft.age && draft.gender && draft.phone) {
-            void triggerSignupWebhook(fbUser, {
-              profileDetails: draft,
-              requireCompleteProfile: true,
-              profileSubmitted: true,
-            }).then((res) => {
-              if (res.ok) clearPendingSignupDraft();
-            });
-          }
-          profile = pendingProfile;
-        }
+        // 3. Brand-new verified user with no invite: send straight to Create Your Own School
+        //    so every school gets a completely separate, private workspace identity.
       }
 
       if (!profile) {
-        if (fbUser.emailVerified && emailLower === BOOTSTRAP_ADMIN_EMAIL) {
-          setAppUser(null);
-          setActiveSchool(null);
-          setOperationalSchool(null);
-          setGateState('needs_bootstrap');
-          return;
-        }
         setAppUser(null);
         setActiveSchool(null);
         setOperationalSchool(null);
-        setGateState('access_pending');
+        setIsDemoMode(false);
+        setGateState('needs_bootstrap');
         return;
       }
 
@@ -292,6 +261,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAppUser(profile);
         setActiveSchool(null);
         setOperationalSchool(null);
+        setIsDemoMode(false);
         setGateState('access_pending');
         return;
       }
@@ -300,6 +270,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAppUser(profile);
         setActiveSchool(null);
         setOperationalSchool(null);
+        setIsDemoMode(false);
         setGateState('disabled');
         return;
       }
@@ -307,24 +278,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAppUser(profile);
       const opSchool = await getSchoolById(profile.schoolId);
       setOperationalSchool(opSchool);
-
-      // Restore workspace preference if demo school exists and user is admin/principal
-      const preferredDemo =
-        localStorage.getItem(`psms_workspace_${fbUser.uid}`) === 'demo' &&
-        (profile.role === 'school_admin' || profile.role === 'principal');
-
-      if (preferredDemo) {
-        const demoSchool = await getSchoolById(getDemoSchoolId(fbUser.uid));
-        if (demoSchool) {
-          setActiveSchool(demoSchool);
-          setIsDemoMode(true);
-          setGateState('authorized');
-          return;
-        }
-      }
-
       setActiveSchool(opSchool);
       setIsDemoMode(false);
+      // Remove any legacy demo workspace preference so every login stays strictly inside its own school
+      try {
+        localStorage.removeItem(`psms_workspace_${fbUser.uid}`);
+      } catch {
+        // Ignore storage errors
+      }
       setGateState('authorized');
     } catch (error) {
       console.error('Auth resolution error:', error);
@@ -474,6 +435,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [firebaseUser, resolveUserAndSchool]);
 
+  const switchToJoinExistingSchool = useCallback(() => {
+    setAuthError(null);
+    setGateState('access_pending');
+  }, []);
+
+  const switchToCreateNewSchool = useCallback(() => {
+    if (!firebaseUser?.emailVerified) return;
+    setAuthError(null);
+    setGateState('needs_bootstrap');
+  }, [firebaseUser]);
+
   const completeBootstrapSchool = useCallback(
     async (params: {
       schoolName: string;
@@ -482,74 +454,177 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       academicSession: string;
       address: string;
       phone: string;
-      alsoSeedDemo: boolean;
+      seedStarterStructure: boolean;
     }) => {
       if (!firebaseUser || !firebaseUser.email) {
-        throw new Error('Authenticated Google account is required.');
+        throw new Error('A verified signed-in account is required to create a school.');
       }
-      const schoolId = `sch_${Date.now().toString(36)}`;
-      const displayName = (firebaseUser.displayName || 'School Administrator').slice(0, 120);
+      if (!firebaseUser.emailVerified) {
+        throw new Error('Please verify your email address before creating a school workspace.');
+      }
 
-      // Step 1: Create operational school document
-      await createSchoolRecord(schoolId, {
-        name: params.schoolName.trim().slice(0, 160),
-        code: params.schoolCode.trim().toUpperCase().slice(0, 32),
-        board: params.board.trim().slice(0, 64),
-        academicSession: params.academicSession.trim().slice(0, 32),
-        address: params.address.trim().slice(0, 240),
-        phone: params.phone.trim().slice(0, 32),
-        email: firebaseUser.email.toLowerCase(),
-        principalName: displayName,
-        minAttendancePct: 75,
-        minPassMarksPct: 40,
-        consecutiveAbsenceDays: 3,
-        isDemo: false,
-        ownerUid: firebaseUser.uid,
-      });
+      const cleanSchoolName = params.schoolName.trim().slice(0, 160);
+      const cleanSchoolCode = params.schoolCode.trim().toUpperCase().slice(0, 32);
+      const cleanBoard = params.board.trim().slice(0, 64);
+      const cleanSession = params.academicSession.trim().slice(0, 32);
+      const cleanAddress = params.address.trim().slice(0, 240);
+      const cleanPhone = params.phone.trim().slice(0, 32);
+      const emailLower = firebaseUser.email.toLowerCase();
+      const schoolId = `sch_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const displayName = (
+        firebaseUser.displayName ||
+        readPendingSignupDraft()?.fullName ||
+        emailLower.split('@')[0] ||
+        'School Administrator'
+      ).slice(0, 120);
+      const registrationMethod =
+        firebaseUser.providerData?.some((p) => p.providerId === 'google.com')
+          ? 'Google Sign-In'
+          : firebaseUser.providerData?.some((p) => p.providerId === 'password')
+          ? 'Email & Password'
+          : firebaseUser.providerData?.[0]?.providerId || 'Google Sign-In';
 
-      // Step 2: Create bootstrap school_admin user document
+      // Step 1: Atomically create the isolated school + bind the creator as its sole school_admin
       try {
-        const registrationMethod =
-          firebaseUser.providerData?.some((p) => p.providerId === 'google.com')
-            ? 'Google Sign-In'
-            : firebaseUser.providerData?.[0]?.providerId || 'Google Sign-In';
-        await setDoc(doc(db, 'users', firebaseUser.uid), {
-          uid: firebaseUser.uid,
-          email: firebaseUser.email.toLowerCase(),
-          displayName,
-          photoURL: (firebaseUser.photoURL || '').slice(0, 512),
-          schoolId,
-          schoolName: params.schoolName.trim().slice(0, 160),
-          registrationMethod,
-          role: 'school_admin',
-          status: 'active',
-          assignedClassIds: [],
+        const userRef = doc(db, 'users', firebaseUser.uid);
+        const existingUserSnap = await getDoc(userRef);
+        const batch = writeBatch(db);
+
+        batch.set(doc(db, 'schools', schoolId), {
+          id: schoolId,
+          name: cleanSchoolName,
+          code: cleanSchoolCode,
+          board: cleanBoard,
+          academicSession: cleanSession,
+          address: cleanAddress,
+          phone: cleanPhone,
+          email: emailLower,
+          principalName: displayName,
+          minAttendancePct: 75,
+          minPassMarksPct: 40,
+          consecutiveAbsenceDays: 3,
+          isDemo: false,
+          ownerUid: firebaseUser.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        void triggerSignupWebhook(firebaseUser, {
-          profileDetails: {
-            fullName: displayName,
-            schoolName: params.schoolName.trim().slice(0, 160),
-            phone: params.phone.trim().slice(0, 32),
-            address: params.address.trim().slice(0, 240),
-            requestedRole: 'School Administrator',
-          },
-          profileSubmitted: true,
-        });
+
+        if (existingUserSnap.exists()) {
+          batch.update(userRef, {
+            schoolId,
+            schoolName: cleanSchoolName,
+            role: 'school_admin',
+            status: 'active',
+            assignedClassIds: [],
+            displayName,
+            photoURL: (firebaseUser.photoURL || '').slice(0, 512),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.set(userRef, {
+            uid: firebaseUser.uid,
+            email: emailLower,
+            displayName,
+            photoURL: (firebaseUser.photoURL || '').slice(0, 512),
+            schoolId,
+            schoolName: cleanSchoolName,
+            registrationMethod,
+            role: 'school_admin',
+            status: 'active',
+            assignedClassIds: [],
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        await batch.commit();
       } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `users/${firebaseUser.uid}`);
+        handleFirestoreError(error, OperationType.CREATE, `schools/${schoolId}`);
       }
 
-      if (params.alsoSeedDemo) {
-        await seedDemoSchoolWorkspace({
-          uid: firebaseUser.uid,
-          actorName: displayName,
-          actorRole: 'school_admin',
-        });
-        localStorage.setItem(`psms_workspace_${firebaseUser.uid}`, 'demo');
-      } else {
-        localStorage.setItem(`psms_workspace_${firebaseUser.uid}`, 'operational');
+      // Step 2: Optional starter academic skeleton (classes, sections, core subjects)
+      // Zero fake students, staff, or fee entries — keeps data clean while lighting up the 3D Campus right away.
+      if (params.seedStarterStructure) {
+        try {
+          const starterBatch = writeBatch(db);
+          const starterClasses = [
+            'Class 6',
+            'Class 7',
+            'Class 8',
+            'Class 9',
+            'Class 10',
+            'Class 12',
+          ];
+          const starterSubjects = [
+            { name: 'English', code: 'ENG', department: 'Languages', maxMarks: 100 },
+            { name: 'Mathematics', code: 'MATH', department: 'Mathematics', maxMarks: 100 },
+            { name: 'Science', code: 'SCI', department: 'Sciences', maxMarks: 100 },
+            { name: 'Social Studies', code: 'SST', department: 'Humanities', maxMarks: 100 },
+            { name: 'Computer Science', code: 'CS', department: 'Technology', maxMarks: 100 },
+          ];
+
+          starterClasses.forEach((className, idx) => {
+            const classId = `cls_${schoolId}_${idx + 1}`;
+            const sectionId = `sec_${schoolId}_${idx + 1}_a`;
+            starterBatch.set(doc(db, 'classes', classId), {
+              schoolId,
+              name: className,
+              order: idx + 1,
+              academicSession: cleanSession,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            starterBatch.set(doc(db, 'sections', sectionId), {
+              schoolId,
+              classId,
+              name: 'A',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          });
+
+          starterSubjects.forEach((sub, idx) => {
+            const subjectId = `sub_${schoolId}_${idx + 1}`;
+            starterBatch.set(doc(db, 'subjects', subjectId), {
+              schoolId,
+              name: sub.name,
+              code: sub.code,
+              department: sub.department,
+              maxMarks: sub.maxMarks,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          });
+
+          await starterBatch.commit();
+        } catch (starterErr) {
+          console.error('Starter academic setup skipped:', starterErr);
+        }
+      }
+
+      // Step 3: Notify Make.com webhook tagged strictly with the new school's own ID & name
+      const draft = readPendingSignupDraft();
+      void triggerSignupWebhook(firebaseUser, {
+        profileDetails: {
+          fullName: draft?.fullName || displayName,
+          age: draft?.age ?? undefined,
+          gender: draft?.gender || undefined,
+          schoolName: cleanSchoolName,
+          phone: cleanPhone || draft?.phone || '',
+          address: cleanAddress,
+          city: draft?.city || '',
+          requestedRole: 'School Administrator',
+          notes: draft?.notes || '',
+        },
+        profileSubmitted: true,
+      }).then((res) => {
+        if (res.ok) clearPendingSignupDraft();
+      });
+
+      try {
+        localStorage.removeItem(`psms_workspace_${firebaseUser.uid}`);
+      } catch {
+        // Ignore storage errors
       }
 
       await resolveUserAndSchool(firebaseUser);
@@ -557,26 +632,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [firebaseUser, resolveUserAndSchool]
   );
 
-  const initializeOrResetDemo = useCallback(async () => {
-    if (!firebaseUser || !appUser) return;
-    if (appUser.role !== 'school_admin' && appUser.role !== 'principal') {
-      throw new Error('Only School Administrator or Principal can manage the Demo School workspace.');
-    }
-    const demoId = await seedDemoSchoolWorkspace({
-      uid: firebaseUser.uid,
-      actorName: appUser.displayName,
-      actorRole: appUser.role,
-    });
-    const demoSchool = await getSchoolById(demoId);
-    if (demoSchool) {
-      setActiveSchool(demoSchool);
-      setIsDemoMode(true);
-      localStorage.setItem(`psms_workspace_${firebaseUser.uid}`, 'demo');
-    }
-  }, [firebaseUser, appUser]);
+  const initializeOrResetDemo = useCallback(
+    async (onProgress?: DemoSeedProgressCallback): Promise<DemoSeedSummary | null> => {
+      if (!firebaseUser || !appUser) return null;
+      if (appUser.role !== 'school_admin' && appUser.role !== 'principal') {
+        throw new Error('Only School Administrator or Principal can manage the Demo School workspace.');
+      }
+      const summary = await seedDemoSchoolWorkspace({
+        uid: firebaseUser.uid,
+        actorName: appUser.displayName,
+        actorRole: appUser.role,
+        onProgress,
+      });
+      const demoSchool = await getSchoolById(summary.schoolId);
+      if (demoSchool) {
+        setActiveSchool(demoSchool);
+        setIsDemoMode(true);
+        localStorage.setItem(`psms_workspace_${firebaseUser.uid}`, 'demo');
+      }
+      return summary;
+    },
+    [firebaseUser, appUser]
+  );
 
   const switchWorkspace = useCallback(
-    async (mode: 'operational' | 'demo') => {
+    async (mode: 'operational' | 'demo', onProgress?: DemoSeedProgressCallback) => {
       if (!firebaseUser || !appUser) return;
       if (mode === 'operational') {
         const opSchool = await getSchoolById(appUser.schoolId);
@@ -595,6 +675,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           uid: firebaseUser.uid,
           actorName: appUser.displayName,
           actorRole: appUser.role,
+          onProgress,
         });
         demoSchool = await getSchoolById(demoId);
       }
@@ -626,6 +707,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         refreshProfile,
         completeBootstrapSchool,
+        switchToJoinExistingSchool,
+        switchToCreateNewSchool,
         switchWorkspace,
         initializeOrResetDemo,
       }}

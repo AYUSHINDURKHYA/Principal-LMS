@@ -358,7 +358,7 @@ export const ComplaintsPage: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* KPI Summary Strip */}
-      <StaggerGrid className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <StaggerGrid className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <StaggerItem>
           <div className="surface-card-interactive rounded-2xl p-3.5 sm:p-5 h-full">
             <div className="flex items-center gap-2">
@@ -367,7 +367,7 @@ export const ComplaintsPage: React.FC = () => {
               </div>
               <div className="text-xs font-semibold text-slate-600">Open</div>
             </div>
-            <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-bold font-mono text-slate-900">
+            <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-bold font-display tabular-nums text-slate-900">
               <AnimatedNumber value={stats.open} />
             </div>
           </div>
@@ -380,7 +380,7 @@ export const ComplaintsPage: React.FC = () => {
               </div>
               <div className="text-xs font-semibold text-slate-600">Escalated</div>
             </div>
-            <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-bold font-mono text-red-700">
+            <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-bold font-display tabular-nums text-red-700">
               <AnimatedNumber value={stats.escalated} />
             </div>
           </div>
@@ -393,7 +393,7 @@ export const ComplaintsPage: React.FC = () => {
               </div>
               <div className="text-xs font-semibold text-slate-600">Overdue</div>
             </div>
-            <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-bold font-mono text-amber-700">
+            <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-bold font-display tabular-nums text-amber-700">
               <AnimatedNumber value={stats.overdue} />
             </div>
           </div>
@@ -406,7 +406,7 @@ export const ComplaintsPage: React.FC = () => {
               </div>
               <div className="text-xs font-semibold text-slate-600">Resolved</div>
             </div>
-            <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-bold font-mono text-emerald-700">
+            <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-bold font-display tabular-nums text-emerald-700">
               <AnimatedNumber value={stats.resolved} />
             </div>
           </div>
@@ -561,7 +561,7 @@ export const ComplaintsPage: React.FC = () => {
                   return (
                     <tr key={c.id} className="hover:bg-slate-50">
                       <td className="py-3 px-4 max-w-md">
-                        <div className="font-mono text-[11px] text-slate-500">
+                        <div className="font-display tabular-nums text-[11px] text-slate-500">
                           {c.ticketNumber} · {c.category} · Received {formatDisplayDate(c.dateReceived)}
                         </div>
                         <div className="font-semibold text-slate-900 mt-0.5">{c.subject}</div>
@@ -578,7 +578,7 @@ export const ComplaintsPage: React.FC = () => {
                         <div className="text-slate-500">{c.assignedStaffName || 'Department Desk'}</div>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="font-mono tabular-nums text-slate-800">
+                        <div className="font-display tabular-nums text-slate-800">
                           {formatDisplayDate(c.responseDeadline)}
                         </div>
                         {c.status !== 'Resolved' && (
@@ -657,7 +657,7 @@ export const ComplaintsPage: React.FC = () => {
                 <div key={c.id} className="p-4 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="font-mono text-[11px] text-slate-500">
+                      <div className="font-display tabular-nums text-[11px] text-slate-500">
                         {c.ticketNumber} · {c.category}
                       </div>
                       <div className="font-semibold text-sm text-slate-900 mt-0.5 leading-snug">
@@ -684,7 +684,7 @@ export const ComplaintsPage: React.FC = () => {
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <div className="text-slate-500">
-                      Due <span className="font-mono text-slate-800">{formatDisplayDate(c.responseDeadline)}</span>
+                      Due <span className="font-display tabular-nums text-slate-800">{formatDisplayDate(c.responseDeadline)}</span>
                       {c.status !== 'Resolved' && (
                         <span
                           className={`ml-1.5 font-medium ${
@@ -851,7 +851,7 @@ export const ComplaintsPage: React.FC = () => {
                 required
                 value={createForm.dateReceived}
                 onChange={(e) => setCreateForm({ ...createForm, dateReceived: e.target.value })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -861,7 +861,7 @@ export const ComplaintsPage: React.FC = () => {
                 required
                 value={createForm.responseDeadline}
                 onChange={(e) => setCreateForm({ ...createForm, responseDeadline: e.target.value })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
           </div>
@@ -919,7 +919,7 @@ export const ComplaintsPage: React.FC = () => {
                   Category: <strong className="text-slate-900">{activeTicket.category}</strong> · Received{' '}
                   {formatDisplayDate(activeTicket.dateReceived)}
                 </span>
-                <span className="font-mono">
+                <span className="font-display tabular-nums">
                   Deadline: <strong>{formatDisplayDate(activeTicket.responseDeadline)}</strong>
                 </span>
               </div>
@@ -942,7 +942,7 @@ export const ComplaintsPage: React.FC = () => {
                         <strong className="text-slate-800">{h.actorName}</strong> ({h.actorRole}) · Status:{' '}
                         <strong className="text-teal-800">{h.status}</strong>
                       </span>
-                      <span className="font-mono">{formatDisplayDate(h.date)}</span>
+                      <span className="font-display tabular-nums">{formatDisplayDate(h.date)}</span>
                     </div>
                     <p className="text-slate-700 mt-1">{h.note}</p>
                   </div>
@@ -990,7 +990,7 @@ export const ComplaintsPage: React.FC = () => {
                         type="date"
                         value={reassignDeadline}
                         onChange={(e) => setReassignDeadline(e.target.value)}
-                        className="w-full px-3 py-2 font-mono border border-slate-300 rounded-lg"
+                        className="w-full px-3 py-2 font-display tabular-nums border border-slate-300 rounded-lg"
                       />
                     </div>
                   </>

@@ -181,7 +181,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
       </div>
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
             Total New Signups
@@ -223,7 +223,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
           <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
             Latest Execution
           </div>
-          <div className="mt-2 text-xs font-mono font-semibold text-slate-900">
+          <div className="mt-2 text-xs font-display tabular-nums font-semibold text-slate-900">
             {metrics.latestExecution ? formatTimestamp(metrics.latestExecution) : 'No runs yet'}
           </div>
           <div className="mt-1 text-[11px] text-slate-500">Server-side trigger timestamp</div>
@@ -254,7 +254,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                   : 'Make.com Webhook Server Setup Required'}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 font-display tabular-nums text-[11px]">
               <span
                 className={`px-2 py-0.5 rounded border ${
                   health.makeWebhookConfigured
@@ -381,7 +381,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                             “{rec.notes}”
                           </div>
                         )}
-                        <div className="mt-1 font-mono text-[10px] text-slate-400">
+                        <div className="mt-1 font-display tabular-nums text-[10px] text-slate-400">
                           UID: {rec.uid}
                         </div>
                       </td>
@@ -391,7 +391,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                         <div className="text-[11px] text-slate-500">
                           {rec.schoolName || 'Not Assigned Yet'} · {rec.registrationMethod}
                         </div>
-                        <div className="mt-1 font-mono text-[11px] text-slate-500">
+                        <div className="mt-1 font-display tabular-nums text-[11px] text-slate-500">
                           {rec.registrationDate} {rec.registrationTime}
                         </div>
                       </td>
@@ -405,7 +405,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                             <MakeIcon className="w-3 h-3" />
                             {makeMeta.label}
                           </span>
-                          <span className="text-[10px] text-slate-400 font-mono">
+                          <span className="text-[10px] text-slate-400 font-display tabular-nums">
                             ({makeStep.attempts || 0} att.)
                           </span>
                         </div>
@@ -505,7 +505,7 @@ export const AutomationStatusSection: React.FC<AutomationStatusSectionProps> = (
                   )}
                   <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500">
                     <span>{rec.accountStatus} · {rec.registrationMethod}</span>
-                    <span className="font-mono">{rec.registrationDate} {rec.registrationTime}</span>
+                    <span className="font-display tabular-nums">{rec.registrationDate} {rec.registrationTime}</span>
                   </div>
                   {makeStep.errorMessage && (
                     <div className="p-2 rounded bg-red-50 border border-red-200 text-[11px] text-red-800 break-words">

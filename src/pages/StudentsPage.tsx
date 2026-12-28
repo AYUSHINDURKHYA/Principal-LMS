@@ -931,7 +931,7 @@ export const StudentsPage: React.FC = () => {
                     const isFlagged = studentFlags.some((f) => f.student.id === stu.id);
                     return (
                       <tr key={stu.id} className="hover:bg-slate-50">
-                        <td className="py-3 px-4 font-mono tabular-nums text-slate-700">
+                        <td className="py-3 px-4 font-display tabular-nums text-slate-700">
                           <div>{stu.admissionNo}</div>
                           <div className="text-slate-400">Roll {stu.rollNo}</div>
                         </td>
@@ -948,7 +948,7 @@ export const StudentsPage: React.FC = () => {
                         </td>
                         <td className="py-3 px-4 text-slate-600">
                           <div>{stu.guardianName}</div>
-                          <div className="text-slate-400 font-mono tabular-nums">{stu.guardianPhone}</div>
+                          <div className="text-slate-400 font-display tabular-nums">{stu.guardianPhone}</div>
                         </td>
                         <td className="py-3 px-4">
                           <span
@@ -1011,7 +1011,7 @@ export const StudentsPage: React.FC = () => {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="font-semibold text-sm text-slate-900 truncate">{stu.name}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">
+                        <div className="text-[11px] text-slate-500 font-display tabular-nums">
                           {stu.admissionNo} · Roll {stu.rollNo} · {classMap.get(stu.classId) || '—'}-{sectionMap.get(stu.sectionId) || '—'}
                         </div>
                       </div>
@@ -1024,7 +1024,7 @@ export const StudentsPage: React.FC = () => {
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-600">
-                      <span>{stu.guardianName} · <span className="font-mono">{stu.guardianPhone}</span></span>
+                      <span>{stu.guardianName} · <span className="font-display tabular-nums">{stu.guardianPhone}</span></span>
                       {isFlagged && <span className="font-semibold text-amber-700">Flagged</span>}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -1084,7 +1084,7 @@ export const StudentsPage: React.FC = () => {
                     type="date"
                     value={attDate}
                     onChange={(e) => setAttDate(e.target.value)}
-                    className="px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                    className="px-3 py-1.5 text-xs font-display tabular-nums border border-slate-300 rounded-lg bg-white"
                   />
                 </div>
                 <button
@@ -1148,7 +1148,7 @@ export const StudentsPage: React.FC = () => {
                       <tr key={stu.id} className="hover:bg-slate-50">
                         <td className="py-2.5 px-4">
                           <div className="font-semibold text-slate-900">{stu.name}</div>
-                          <div className="text-slate-400 font-mono tabular-nums">Roll {stu.rollNo}</div>
+                          <div className="text-slate-400 font-display tabular-nums">Roll {stu.rollNo}</div>
                         </td>
                         <td className="py-2.5 px-4 text-slate-600">
                           {classMap.get(stu.classId) || ''} - {sectionMap.get(stu.sectionId) || ''}
@@ -1216,7 +1216,7 @@ export const StudentsPage: React.FC = () => {
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <div className="font-semibold text-sm text-slate-900 truncate">{stu.name}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">
+                        <div className="text-[11px] text-slate-500 font-display tabular-nums">
                           Roll {stu.rollNo} · {classMap.get(stu.classId) || ''}-{sectionMap.get(stu.sectionId) || ''}
                         </div>
                       </div>
@@ -1309,18 +1309,18 @@ export const StudentsPage: React.FC = () => {
                       <td className="py-2.5 px-4 text-slate-600">
                         {classMap.get(r.student.classId) || ''}-{sectionMap.get(r.student.sectionId) || ''}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums">{r.marked}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-emerald-700">{r.present}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-red-700">{r.absent}</td>
+                      <td className="py-2.5 px-4 text-right font-display tabular-nums">{r.marked}</td>
+                      <td className="py-2.5 px-4 text-right font-display tabular-nums text-emerald-700">{r.present}</td>
+                      <td className="py-2.5 px-4 text-right font-display tabular-nums text-red-700">{r.absent}</td>
                       <td
-                        className={`py-2.5 px-4 text-right font-mono tabular-nums font-semibold ${
+                        className={`py-2.5 px-4 text-right font-display tabular-nums font-semibold ${
                           r.belowThreshold ? 'text-red-700' : 'text-slate-900'
                         }`}
                       >
                         {r.pct !== null ? `${r.pct}%` : '—'}
                       </td>
                       <td
-                        className={`py-2.5 px-4 text-right font-mono tabular-nums ${
+                        className={`py-2.5 px-4 text-right font-display tabular-nums ${
                           r.maxConsec >= (activeSchool?.consecutiveAbsenceDays ?? 3)
                             ? 'text-red-700 font-semibold'
                             : 'text-slate-600'
@@ -1344,14 +1344,14 @@ export const StudentsPage: React.FC = () => {
                       </span>
                     </div>
                     <span
-                      className={`font-mono font-bold text-sm tabular-nums ${
+                      className={`font-display font-bold text-sm tabular-nums ${
                         r.belowThreshold ? 'text-red-700' : 'text-slate-900'
                       }`}
                     >
                       {r.pct !== null ? `${r.pct}%` : '—'}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums text-slate-600">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-display tabular-nums text-slate-600">
                     <span>Marked: {r.marked}</span>
                     <span className="text-emerald-700">P: {r.present}</span>
                     <span className="text-red-700">A: {r.absent}</span>
@@ -1494,11 +1494,11 @@ export const StudentsPage: React.FC = () => {
                           </td>
                           <td className="py-2.5 px-4 text-slate-600">{r.examName}</td>
                           <td className="py-2.5 px-4 text-slate-800">{r.subjectName}</td>
-                          <td className="py-2.5 px-4 text-right font-mono tabular-nums">
+                          <td className="py-2.5 px-4 text-right font-display tabular-nums">
                             {r.marksObtained} / {r.maxMarks}
                           </td>
                           <td
-                            className={`py-2.5 px-4 text-right font-mono tabular-nums font-semibold ${
+                            className={`py-2.5 px-4 text-right font-display tabular-nums font-semibold ${
                               belowPass ? 'text-red-700' : pct >= 75 ? 'text-emerald-700' : 'text-slate-900'
                             }`}
                           >
@@ -1548,7 +1548,7 @@ export const StudentsPage: React.FC = () => {
                             {r.subjectName} · {r.examName}
                           </div>
                         </div>
-                        <div className="text-right font-mono tabular-nums shrink-0">
+                        <div className="text-right font-display tabular-nums shrink-0">
                           <div className={`text-sm font-bold ${belowPass ? 'text-red-700' : pct >= 75 ? 'text-emerald-700' : 'text-slate-900'}`}>
                             {pct}%
                           </div>
@@ -1650,7 +1650,7 @@ export const StudentsPage: React.FC = () => {
                         <span className="text-sm font-semibold text-slate-900">{flag.student.name}</span>
                         <span className="text-xs text-slate-500">
                           {flag.className} - Sec {flag.sectionName} · Guardian: {flag.student.guardianName} (
-                          <span className="font-mono tabular-nums">{flag.student.guardianPhone}</span>)
+                          <span className="font-display tabular-nums">{flag.student.guardianPhone}</span>)
                         </span>
                       </div>
 
@@ -1739,7 +1739,7 @@ export const StudentsPage: React.FC = () => {
                 maxLength={32}
                 value={studentForm.admissionNo}
                 onChange={(e) => setStudentForm({ ...studentForm, admissionNo: e.target.value })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -1748,7 +1748,7 @@ export const StudentsPage: React.FC = () => {
                 required
                 value={studentForm.rollNo}
                 onChange={(e) => setStudentForm({ ...studentForm, rollNo: e.target.value })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div className="sm:col-span-2">
@@ -1909,7 +1909,7 @@ export const StudentsPage: React.FC = () => {
               <div>
                 <div className="text-slate-500">Guardian</div>
                 <div className="font-semibold text-slate-900 mt-0.5">{profileStudent.guardianName}</div>
-                <div className="font-mono text-slate-600">{profileStudent.guardianPhone}</div>
+                <div className="font-display tabular-nums text-slate-600">{profileStudent.guardianPhone}</div>
               </div>
               <div>
                 <div className="text-slate-500">Recorded Attendance</div>
@@ -1920,7 +1920,7 @@ export const StudentsPage: React.FC = () => {
                   const pres = recs.filter((r) => r.status !== 'absent').length;
                   const pct = recs.length > 0 ? Math.round((pres / recs.length) * 100) : null;
                   return (
-                    <div className="font-semibold text-slate-900 font-mono mt-0.5">
+                    <div className="font-semibold text-slate-900 font-display tabular-nums mt-0.5">
                       {pct !== null ? `${pct}% (${pres}/${recs.length} days)` : 'No records'}
                     </div>
                   );
@@ -2047,7 +2047,7 @@ export const StudentsPage: React.FC = () => {
                         <tr key={r.id}>
                           <td className="py-2 px-3 text-slate-700">{r.examName}</td>
                           <td className="py-2 px-3 font-medium text-slate-900">{r.subjectName}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                          <td className="py-2 px-3 text-right font-display tabular-nums">
                             {r.marksObtained}/{r.maxMarks} ({Math.round((r.marksObtained / r.maxMarks) * 100)}%)
                           </td>
                         </tr>
@@ -2112,7 +2112,7 @@ export const StudentsPage: React.FC = () => {
                 required
                 value={examForm.startDate}
                 onChange={(e) => setExamForm({ ...examForm, startDate: e.target.value })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -2124,7 +2124,7 @@ export const StudentsPage: React.FC = () => {
                 required
                 value={examForm.maxMarks}
                 onChange={(e) => setExamForm({ ...examForm, maxMarks: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -2136,7 +2136,7 @@ export const StudentsPage: React.FC = () => {
                 required
                 value={examForm.order}
                 onChange={(e) => setExamForm({ ...examForm, order: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
           </div>
@@ -2219,7 +2219,7 @@ export const StudentsPage: React.FC = () => {
                 required
                 value={marksForm.marksObtained}
                 onChange={(e) => setMarksForm({ ...marksForm, marksObtained: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -2231,7 +2231,7 @@ export const StudentsPage: React.FC = () => {
                 required
                 value={marksForm.maxMarks}
                 onChange={(e) => setMarksForm({ ...marksForm, maxMarks: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
               />
             </div>
           </div>
@@ -2313,7 +2313,7 @@ export const StudentsPage: React.FC = () => {
               type="date"
               value={followUpForm.dueDate}
               onChange={(e) => setFollowUpForm({ ...followUpForm, dueDate: e.target.value })}
-              className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+              className="w-full px-3 py-2 text-xs font-display tabular-nums border border-slate-300 rounded-lg"
             />
           </div>
           <div>
