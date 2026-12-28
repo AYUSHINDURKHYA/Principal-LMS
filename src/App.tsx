@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { BRAND_LOGO_URL, BRAND_NAME, BRAND_TAGLINE } from './constants/branding';
+import { BrandIntroSplash } from './components/BrandIntroSplash';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SchoolDataProvider } from './context/SchoolDataContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -36,7 +37,23 @@ const RoleGuard: React.FC<{ allowedRoles: UserRole[]; children: React.ReactNode 
 };
 
 const AuthenticatedRoutes: React.FC = () => {
-  const { gateState } = useAuth();
+  const { gateState, appUser, activeSchool, isDemoMode } = useAuth();
+
+  // Clear per-session intro flags on sign-out so every fresh login replays the intro animation
+  useEffect(() => {
+    if (gateState === 'unauthenticated' && typeof window !== 'undefined') {
+      try {
+        for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+          const key = sessionStorage.key(i);
+          if (key && key.startsWith('scolvya_intro_seen_v1:')) {
+            sessionStorage.removeItem(key);
+          }
+        }
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    }
+  }, [gateState]);
 
   if (gateState === 'loading') {
     return (
@@ -79,8 +96,20 @@ const AuthenticatedRoutes: React.FC = () => {
   }
 
   return (
-    <Routes>
-      <Route path="/campus-3d" element={<Campus3DPage />} />
+    <>
+      {appUser && activeSchool && (
+        <BrandIntroSplash
+          uid={appUser.uid}
+          schoolId={activeSchool.id}
+          schoolName={activeSchool.name}
+          academicSession={activeSchool.academicSession}
+          displayName={appUser.displayName}
+          role={appUser.role}
+          isDemo={isDemoMode}
+        />
+      )}
+      <Routes>
+        <Route path="/campus-3d" element={<Campus3DPage />} />
       <Route
         path="*"
         element={
@@ -133,6 +162,7 @@ const AuthenticatedRoutes: React.FC = () => {
         }
       />
     </Routes>
+    </>
   );
 };
 
