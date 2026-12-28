@@ -1,9 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import { BRAND_LOGO_URL, BRAND_NAME, BRAND_TAGLINE } from '../constants/branding';
 import { roleLabel } from '../utils/formatters';
 import type { UserRole } from '../types/models';
+
+export const INTRO_STORAGE_PREFIX = 'scolvya_intro_seen_v2:';
+const REPLAY_INTRO_EVENT = 'scolvya:replay-intro';
+
+export function replayBrandIntro(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(REPLAY_INTRO_EVENT));
+  }
+}
 
 interface BrandIntroSplashProps {
   uid: string;
@@ -16,7 +25,6 @@ interface BrandIntroSplashProps {
 }
 
 const INTRO_DURATION_MS = 10000;
-const REDUCED_DURATION_MS = 1500;
 
 export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
   uid,
@@ -28,7 +36,7 @@ export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
   isDemo = false,
 }) => {
   const prefersReduced = useReducedMotion();
-  const storageKey = `scolvya_intro_seen_v1:${uid}:${schoolId}`;
+  const storageKey = `${INTRO_STORAGE_PREFIX}${uid}:${schoolId}`;
 
   const [visible, setVisible] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -38,36 +46,69 @@ export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
       return true;
     }
   });
+  const [playId, setPlayId] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(INTRO_DURATION_MS / 1000);
 
-  // Re-trigger cleanly if the user switches into another school workspace
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const seen = sessionStorage.getItem(storageKey) === '1';
-      setVisible(!seen);
-    } catch {
-      setVisible(true);
-    }
-  }, [storageKey]);
-
-  const dismiss = () => {
+  const dismiss = useCallback(() => {
     setVisible(false);
     try {
       sessionStorage.setItem(storageKey, '1');
     } catch {
       // Ignore sessionStorage errors
     }
-  };
+  }, [storageKey]);
 
+  const replay = useCallback(() => {
+    setSecondsLeft(INTRO_DURATION_MS / 1000);
+    setPlayId((n) => n + 1);
+    setVisible(true);
+  }, []);
+
+  // Re-trigger cleanly if the user switches into another school workspace
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const seen = sessionStorage.getItem(storageKey) === '1';
+      if (!seen) {
+        setSecondsLeft(INTRO_DURATION_MS / 1000);
+        setPlayId((n) => n + 1);
+        setVisible(true);
+      } else {
+        setVisible(false);
+      }
+    } catch {
+      setSecondsLeft(INTRO_DURATION_MS / 1000);
+      setPlayId((n) => n + 1);
+      setVisible(true);
+    }
+  }, [storageKey]);
+
+  // Allow on-demand replay from anywhere in the app
+  useEffect(() => {
+    window.addEventListener(REPLAY_INTRO_EVENT, replay);
+    return () => window.removeEventListener(REPLAY_INTRO_EVENT, replay);
+  }, [replay]);
+
+  // Auto-dismiss & live countdown across the full 10 seconds
   useEffect(() => {
     if (!visible) return;
-    const duration = prefersReduced ? REDUCED_DURATION_MS : INTRO_DURATION_MS;
+    const startedAt = Date.now();
+    setSecondsLeft(INTRO_DURATION_MS / 1000);
+
+    const interval = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((INTRO_DURATION_MS - (Date.now() - startedAt)) / 1000));
+      setSecondsLeft(remaining);
+    }, 250);
+
     const timer = window.setTimeout(() => {
       dismiss();
-    }, duration);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, storageKey, prefersReduced]);
+    }, INTRO_DURATION_MS);
+
+    return () => {
+      window.clearInterval(interval);
+      window.clearTimeout(timer);
+    };
+  }, [visible, playId, dismiss]);
 
   useEffect(() => {
     if (!visible) return;
@@ -79,8 +120,7 @@ export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, storageKey]);
+  }, [visible, dismiss]);
 
   const firstName = (displayName || '').trim().split(/\s+/)[0];
 
@@ -88,6 +128,7 @@ export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
     <AnimatePresence>
       {visible && (
         <motion.div
+          key={`intro-${playId}`}
           role="dialog"
           aria-modal="true"
           aria-label={`Welcome to ${schoolName}`}
@@ -98,7 +139,7 @@ export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
             scale: prefersReduced ? 1 : 1.05,
             transition: { duration: 0.6, ease: [0.22, 1, 0.36, 1] },
           }}
-          transition={{ duration: 0.55 }}
+          transition={{ duration: 0.5 }}
           className="fixed inset-0 z-[120] overflow-hidden bg-[#060C18] text-white flex flex-col items-center justify-center px-5 py-8 select-none"
         >
           {/* Ambient drifting cinema lighting across the full 10 seconds */}
@@ -157,40 +198,52 @@ export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
             </>
           )}
 
-          {/* Skip Button */}
-          <motion.button
-            type="button"
+          {/* Top Controls: Remaining countdown + Skip */}
+          <motion.div
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6, duration: 0.4 }}
-            onClick={dismiss}
-            className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-semibold text-white/90 tracking-wide transition-colors cursor-pointer backdrop-blur-sm"
+            transition={{ delay: 0.25, duration: 0.4 }}
+            className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20 flex items-center gap-2"
           >
-            <span>Skip</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </motion.button>
+            <span className="px-2.5 py-1.5 rounded-xl bg-white/8 border border-white/15 text-[11px] font-semibold text-teal-200 tabular-nums backdrop-blur-sm">
+              {secondsLeft}s
+            </span>
+            <button
+              type="button"
+              onClick={dismiss}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/12 hover:bg-white/22 border border-white/20 text-[11px] font-semibold text-white/95 tracking-wide transition-colors cursor-pointer backdrop-blur-sm"
+            >
+              <span>Skip</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
 
           {/* Main Centered 10-Second Cinema Sequence */}
           <div className="relative z-10 flex flex-col items-center text-center max-w-2xl w-full">
             {/* Act 1: SCOLVYA Logo Emblem with dual sweeping glass sheens */}
             <motion.div
-              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.68, y: 22 }}
+              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.72, y: 20 }}
               animate={
                 prefersReduced
                   ? { opacity: 1 }
-                  : { opacity: 1, scale: [0.68, 1.03, 1, 1.015, 1], y: [22, 0, 0, -2, 0] }
+                  : { opacity: 1, scale: [0.72, 1.04, 1, 1.015, 1], y: [20, 0, 0, -2, 0] }
               }
-              transition={{
-                duration: prefersReduced ? 0.5 : 8.5,
-                times: prefersReduced ? undefined : [0, 0.16, 0.24, 0.65, 1],
-                ease: [0.16, 1, 0.3, 1],
-                delay: 0.25,
-              }}
+              transition={
+                prefersReduced
+                  ? { duration: 0.5 }
+                  : {
+                      opacity: { duration: 0.65, ease: 'easeOut', delay: 0.2 },
+                      scale: { duration: 8.5, times: [0, 0.16, 0.24, 0.65, 1], ease: [0.16, 1, 0.3, 1], delay: 0.2 },
+                      y: { duration: 8.5, times: [0, 0.16, 0.24, 0.65, 1], ease: [0.16, 1, 0.3, 1], delay: 0.2 },
+                    }
+              }
               className="relative h-24 sm:h-28 md:h-32 rounded-3xl bg-white px-6 sm:px-8 py-3 flex items-center justify-center shadow-[0_24px_80px_-15px_rgba(20,184,166,0.5)] border border-white/80 overflow-hidden"
             >
               <img
                 src={BRAND_LOGO_URL}
                 alt={`${BRAND_NAME} logo`}
+                loading="eager"
+                decoding="sync"
                 className="relative z-10 h-full w-auto object-contain"
               />
               {!prefersReduced && (
@@ -217,7 +270,7 @@ export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
             <motion.div
               initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12, letterSpacing: '0.32em' }}
               animate={{ opacity: 1, y: 0, letterSpacing: '0.18em' }}
-              transition={{ duration: 1.1, delay: 1.75, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: prefersReduced ? 0.5 : 1.1, delay: prefersReduced ? 0.4 : 1.65, ease: [0.16, 1, 0.3, 1] }}
               className="mt-5 font-display text-[11px] sm:text-xs font-bold text-teal-300 uppercase"
             >
               {BRAND_TAGLINE}
@@ -228,7 +281,7 @@ export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
               aria-hidden="true"
               initial={{ scaleX: 0, opacity: 0 }}
               animate={{ scaleX: 1, opacity: 1 }}
-              transition={{ duration: 1.15, delay: 3.1, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: prefersReduced ? 0.4 : 1.1, delay: prefersReduced ? 0.65 : 2.95, ease: [0.16, 1, 0.3, 1] }}
               className="my-5 sm:my-6 h-px w-48 sm:w-64 origin-center bg-gradient-to-r from-transparent via-teal-400 to-transparent"
             />
 
@@ -236,7 +289,7 @@ export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
             <motion.div
               initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 1.0, delay: 4.1, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: prefersReduced ? 0.6 : 1.0, delay: prefersReduced ? 0.85 : 3.9, ease: [0.16, 1, 0.3, 1] }}
               className="space-y-2.5 w-full px-2"
             >
               <div className="inline-flex items-center gap-2 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400">
@@ -257,7 +310,7 @@ export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
                 <motion.p
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.85, delay: 5.7, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{ duration: prefersReduced ? 0.5 : 0.85, delay: prefersReduced ? 1.15 : 5.5, ease: [0.16, 1, 0.3, 1] }}
                   className="text-xs sm:text-sm text-slate-300/90 pt-1"
                 >
                   {firstName ? `Welcome, ${firstName}` : 'Signed in'}
@@ -270,7 +323,7 @@ export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8, delay: 6.9, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: prefersReduced ? 0.5 : 0.8, delay: prefersReduced ? 1.45 : 6.75, ease: [0.16, 1, 0.3, 1] }}
               className="mt-5 flex flex-wrap items-center justify-center gap-2 text-[10px] sm:text-[11px] font-medium text-teal-100/75"
             >
               <span>Attendance</span>
@@ -288,7 +341,7 @@ export const BrandIntroSplash: React.FC<BrandIntroSplashProps> = ({
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: 1 }}
                 transition={{
-                  duration: (prefersReduced ? REDUCED_DURATION_MS : INTRO_DURATION_MS) / 1000 - 0.25,
+                  duration: INTRO_DURATION_MS / 1000 - 0.15,
                   ease: 'linear',
                 }}
                 className="h-full origin-left rounded-full bg-gradient-to-r from-teal-400 via-cyan-300 to-emerald-400"

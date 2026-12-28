@@ -19,6 +19,7 @@ import {
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
+  Play,
   RefreshCw,
   Search,
   Settings,
@@ -33,6 +34,7 @@ import { useToast } from './Toast';
 import { GlobalSearchModal } from './GlobalSearchModal';
 import { MobileApprovalsSheet } from './MobileApprovalsSheet';
 import { SchoolChatbot } from './SchoolChatbot';
+import { replayBrandIntro } from './BrandIntroSplash';
 import { clearReadNotifications, markNotificationRead } from '../services/firestoreService';
 import type { UserRole } from '../types/models';
 import { formatTimestamp, roleLabel } from '../utils/formatters';
@@ -384,6 +386,20 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             </div>
             <button
               type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                replayBrandIntro();
+              }}
+              aria-label="Replay Intro"
+              className="group relative w-10 h-9 flex items-center justify-center text-teal-300 bg-teal-500/10 border border-teal-400/20 hover:bg-teal-500/20 hover:text-white rounded-xl transition-colors cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span className="pointer-events-none absolute left-full ml-3 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-[11px] font-medium text-white whitespace-nowrap shadow-xl opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all z-50">
+                Replay Intro
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={() => void logout()}
               aria-label="Sign Out"
               className="group relative w-10 h-9 flex items-center justify-center text-slate-300 bg-white/5 border border-white/10 hover:bg-white/10 hover:text-white rounded-xl transition-colors cursor-pointer"
@@ -418,14 +434,27 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="mt-3 w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-300 bg-white/5 border border-white/10 hover:bg-white/10 hover:text-white rounded-xl transition-colors cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sign Out
-            </button>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  replayBrandIntro();
+                }}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-teal-200 bg-teal-500/10 border border-teal-400/20 hover:bg-teal-500/20 hover:text-white rounded-xl transition-colors cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 shrink-0" />
+                <span>Intro</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-300 bg-white/5 border border-white/10 hover:bg-white/10 hover:text-white rounded-xl transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                <span>Sign Out</span>
+              </button>
+            </div>
           </>
         )}
       </div>

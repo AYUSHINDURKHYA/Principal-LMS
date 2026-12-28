@@ -7,7 +7,7 @@ import React, { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { BRAND_LOGO_URL, BRAND_NAME, BRAND_TAGLINE } from './constants/branding';
-import { BrandIntroSplash } from './components/BrandIntroSplash';
+import { BrandIntroSplash, INTRO_STORAGE_PREFIX } from './components/BrandIntroSplash';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SchoolDataProvider } from './context/SchoolDataContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -45,7 +45,7 @@ const AuthenticatedRoutes: React.FC = () => {
       try {
         for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
           const key = sessionStorage.key(i);
-          if (key && key.startsWith('scolvya_intro_seen_v1:')) {
+          if (key && (key.startsWith(INTRO_STORAGE_PREFIX) || key.startsWith('scolvya_intro_seen_v1:'))) {
             sessionStorage.removeItem(key);
           }
         }
